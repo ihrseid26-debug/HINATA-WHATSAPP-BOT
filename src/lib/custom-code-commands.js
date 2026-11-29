@@ -59,20 +59,32 @@ function syntaxCheck(code) {
   }
 }
 
-function parseSafeReply(code) {
-  const match = code.match(
-    /^\s*(?:await\s+)?ctx\.reply\(("(?:\\.|[^"\\])*")\)\s*;?\s*$/s
-  );
+function parseSafeReplies(code) {
+  const statement = /^\s*(?:await\s+)?ctx\.reply\(("(?:\\.|[^"\\])*")\)\s*;?\s*$/gm;
+  const replies = [];
+  let cursor = 0;
+  let match;
 
-  if (!match) return null;
+  while ((match = statement.exec(code)) !== null) {
+    if (code.slice(cursor, match.index).trim()) return null;
 
-  try {
-    return JSON.parse(match[1]);
-  } catch {
-    return null;
+    let text;
+    try {
+      text = JSON.parse(match[1]);
+    } catch {
+      return null;
+    }
+
+    if (typeof text !== 'string') return null;
+    replies.push(text);
+    cursor = statement.lastIndex;
+
+    if (replies.length > 20) return null;
   }
-}
 
+  if (code.slice(cursor).trim()) return null;
+  return replies.length ? replies : null;
+}
 function senderId(ctx) {
   return String(ctx.senderJid || '')
     .replace(/:\d+@/, '@');
@@ -85,14 +97,14 @@ const NADO_ALLOWED_NUMBERS = new Set([
 ]);
 
 function normalizeNadoNumber(value) {
-  let digits = String(value || '').replace(/\\D/g, '');
+  let digits = String(value || '').replace(/\D/g, '');
   if (digits.startsWith('00')) digits = digits.slice(2);
   if (digits.startsWith('2120')) digits = '212' + digits.slice(4);
   return digits;
 }
 
 function isNadoAllowed(ctx) {
-  const jid = String(ctx.senderJid || '').replace(/:\\d+@/, '@');
+  const jid = String(ctx.senderJid || '').replace(/:\d+@/, '@');
   const number = jid.split('@')[0].split(':')[0];
   return NADO_ALLOWED_NUMBERS.has(normalizeNadoNumber(number));
 }
@@ -108,7 +120,10 @@ function registerPersonalCommand(commands, name, entry) {
         return ctx.reply('🔒 هذا الأمر خاص بصاحبه.');
       }
 
-      await ctx.reply(entry.replyText);
+      const replies = Array.isArray(entry.replyTexts)
+        ? entry.replyTexts
+        : [entry.replyText];
+      for (const text of replies) await ctx.reply(text);
     }
   });
 }
@@ -119,7 +134,11 @@ export function registerCustomCodeCommands(commands) {
   for (const [name, entry] of Object.entries(saved)) {
     if (!/^مخصص_[a-z0-9_]{1,40}$/i.test(name)) continue;
     if (typeof entry?.owner !== 'string') continue;
-    if (typeof entry?.replyText !== 'string') continue;
+    if (
+      typeof entry?.replyText !== 'string' &&
+      !(Array.isArray(entry?.replyTexts) &&
+        entry.replyTexts.every((text) => typeof text === 'string'))
+    ) continue;
 
     registerPersonalCommand(commands, name, entry);
   }
@@ -187,9 +206,9 @@ export function registerCustomCodeCommands(commands) {
         );
       }
 
-      const replyText = parseSafeReply(code);
+      const replyTexts = parseSafeReplies(code);
 
-      if (replyText === null) {
+      if (replyTexts === null) {
         return ctx.reply(
           '⚠️ الكود صحيح نحويًا، لكن الصيغة غير مدعومة بعد.\n\n' +
           'استخدم حاليًا:\n' +
@@ -206,7 +225,7 @@ export function registerCustomCodeCommands(commands) {
       const name = `مخصص_${randomUUID().slice(0, 8)}`;
       const entry = {
         owner,
-        replyText,
+        replyTexts,
         createdAt: new Date().toISOString()
       };
 
