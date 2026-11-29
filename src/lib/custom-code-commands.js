@@ -85,6 +85,28 @@ function parseSafeReplies(code) {
   if (code.slice(cursor).trim()) return null;
   return replies.length ? replies : null;
 }
+
+function parseNamedSafeCommand(code) {
+  const lines = code.split(/\r?\n/);
+  let name = '';
+
+  if (lines.length && lines[0].startsWith('// name:')) {
+    name = lines.shift().slice(8).trim();
+  }
+
+  if (name && !/^[\p{L}\p{N}_]{1,32}$/u.test(name)) {
+    return null;
+  }
+
+  const replies = parseSafeReplies(lines.join('\n'));
+  if (!replies) return null;
+
+  return {
+    name: name || `مخصص_${randomUUID().slice(0, 8)}`,
+    replies
+  };
+}
+
 function senderId(ctx) {
   return String(ctx.senderJid || '')
     .replace(/:\d+@/, '@');
@@ -132,7 +154,7 @@ export function registerCustomCodeCommands(commands) {
   const saved = readStore();
 
   for (const [name, entry] of Object.entries(saved)) {
-    if (!/^مخصص_[a-z0-9_]{1,40}$/i.test(name)) continue;
+    if (!/^(?:مخصص_[a-z0-9_]{1,40}|[\u0600-\u06FF\w]{1,32})$/i.test(name)) continue;
     if (typeof entry?.owner !== 'string') continue;
     if (
       typeof entry?.replyText !== 'string' &&
@@ -188,7 +210,8 @@ export function registerCustomCodeCommands(commands) {
       if (!code) {
         return ctx.reply(
           '↩️ رد على رسالة كود واكتب .نادو\n\n' +
-          'الصيغة المدعومة حاليًا:\n' +
+          'الصيغة المدعومة:\n' +
+          '// name: ترحيب\n' +
           'await ctx.reply("مرحبا")'
         );
       }
@@ -206,9 +229,9 @@ export function registerCustomCodeCommands(commands) {
         );
       }
 
-      const replyTexts = parseSafeReplies(code);
+      const parsed = parseNamedSafeCommand(code);
 
-      if (replyTexts === null) {
+      if (parsed === null) {
         return ctx.reply(
           '⚠️ الكود صحيح نحويًا، لكن الصيغة غير مدعومة بعد.\n\n' +
           'استخدم حاليًا:\n' +
@@ -222,10 +245,14 @@ export function registerCustomCodeCommands(commands) {
         return ctx.reply('❌ لم أتمكن من تحديد صاحب الأمر.');
       }
 
-      const name = `مخصص_${randomUUID().slice(0, 8)}`;
+      const name = parsed.name;
+
+      if (commands.has(name) || Object.hasOwn(readStore(), name)) {
+        return ctx.reply('⚠️ اسم الأمر مستخدم بالفعل. اختر اسمًا آخر.');
+      }
       const entry = {
         owner,
-        replyTexts,
+        replyTexts: parsed.replies,
         createdAt: new Date().toISOString()
       };
 
