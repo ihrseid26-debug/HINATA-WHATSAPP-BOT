@@ -12,6 +12,7 @@ import { registerMarasemCommands } from '../lib/marasem.js';
 import { registerEventsCommands } from '../lib/events.js';
 import { registerHinataEventsCenter } from '../lib/hinata-events-center.js';
 import { decorateText, formatHinataReply, getMessageContextInfo } from '../lib/text.js';
+import { registerCustomCodeCommands } from '../lib/custom-code-commands.js';
 import { registerMemberCommands } from '../lib/member-management.js';
 import { registerMemberExtrasCommands } from '../lib/member-extras.js';
 import { registerGroupManagementCommands } from '../lib/group-management.js';
@@ -2576,3 +2577,7 @@ try {
 } catch (e) {
     console.error('[Core] خطأ في تحميل أمر تبنيد:', e.message);
 }
+
+
+// HINATA_CUSTOM_CODE_COMMANDS_V1
+registerCustomCodeCommands(coreCommands);

@@ -1,0 +1,215 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { config } from '../config.js';
+import { extractMessageText, getMessageContextInfo } from './text.js';
+
+const STORE = path.join(config.databaseDir, 'custom-code-commands.json');
+
+function readStore() {
+  try {
+    return JSON.parse(fs.readFileSync(STORE, 'utf8')) || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStore(data) {
+  fs.mkdirSync(config.databaseDir, { recursive: true });
+  const temp = `${STORE}.${randomUUID()}.tmp`;
+  fs.writeFileSync(temp, JSON.stringify(data, null, 2), 'utf8');
+  fs.renameSync(temp, STORE);
+}
+
+function getQuotedCode(ctx) {
+  const info = getMessageContextInfo(ctx.message?.message || {});
+  if (!info.quotedMessage) return '';
+
+  return String(extractMessageText(info.quotedMessage) || '')
+    .trim()
+    .replace(/^```(?:js|javascript|node)?\s*\n?/i, '')
+    .replace(/\n?```\s*$/, '')
+    .trim();
+}
+
+function syntaxCheck(code) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hinata-check-'));
+  const file = path.join(tempDir, 'check.mjs');
+
+  try {
+    fs.writeFileSync(file, code, 'utf8');
+
+    const result = spawnSync(process.execPath, ['--check', file], {
+      encoding: 'utf8',
+      timeout: 8000,
+      maxBuffer: 128 * 1024
+    });
+
+    return {
+      ok: result.status === 0,
+      output: [result.stderr, result.stdout]
+        .filter(Boolean)
+        .join('\n')
+        .trim() || result.error?.message || ''
+    };
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+function parseSafeReply(code) {
+  const match = code.match(
+    /^\s*(?:await\s+)?ctx\.reply\(("(?:\\.|[^"\\])*")\)\s*;?\s*$/s
+  );
+
+  if (!match) return null;
+
+  try {
+    return JSON.parse(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+function senderId(ctx) {
+  return String(ctx.senderJid || '')
+    .replace(/:\d+@/, '@');
+}
+
+function registerPersonalCommand(commands, name, entry) {
+  if (commands.has(name)) return;
+
+  commands.set(name, {
+    description: 'أمر شخصي محفوظ بواسطة .نادو',
+    reaction: '🧩',
+    handler: async ctx => {
+      if (senderId(ctx) !== entry.owner) {
+        return ctx.reply('🔒 هذا الأمر خاص بصاحبه.');
+      }
+
+      await ctx.reply(entry.replyText);
+    }
+  });
+}
+
+export function registerCustomCodeCommands(commands) {
+  const saved = readStore();
+
+  for (const [name, entry] of Object.entries(saved)) {
+    if (!/^مخصص_[a-z0-9_]{1,40}$/i.test(name)) continue;
+    if (typeof entry?.owner !== 'string') continue;
+    if (typeof entry?.replyText !== 'string') continue;
+
+    registerPersonalCommand(commands, name, entry);
+  }
+
+  commands.set('تجربة', {
+    description: 'فحص كود JavaScript المردود عليه',
+    reaction: '🔍',
+    handler: async ctx => {
+      const code = getQuotedCode(ctx);
+
+      if (!code) {
+        return ctx.reply(
+          '↩️ رد على رسالة كود JavaScript واكتب .تجربة'
+        );
+      }
+
+      if (code.length > 20000) {
+        return ctx.reply('⚠️ الحد الأقصى للكود 20KB.');
+      }
+
+      const result = syntaxCheck(code);
+
+      if (!result.ok) {
+        return ctx.reply(
+          '❌ يوجد خطأ Syntax:\n\n' +
+          (result.output || 'تعذر تحديد الخطأ.')
+        );
+      }
+
+      await ctx.reply(
+        '✅ الكود اجتاز فحص Syntax.\n' +
+        '⚠️ هذا لا يضمن صحة عمله؛ لم يتم تشغيل الكود.'
+      );
+    }
+  });
+
+  commands.set('نادو', {
+    description: 'إنشاء أمر شخصي محفوظ من كود رد آمن',
+    reaction: '🛠️',
+    handler: async ctx => {
+      const code = getQuotedCode(ctx);
+
+      if (!code) {
+        return ctx.reply(
+          '↩️ رد على رسالة كود واكتب .نادو\n\n' +
+          'الصيغة المدعومة حاليًا:\n' +
+          'await ctx.reply("مرحبا")'
+        );
+      }
+
+      if (code.length > 20000) {
+        return ctx.reply('⚠️ الحد الأقصى للكود 20KB.');
+      }
+
+      const check = syntaxCheck(code);
+
+      if (!check.ok) {
+        return ctx.reply(
+          '❌ لم أنشئ الأمر بسبب خطأ Syntax:\n\n' +
+          (check.output || 'تعذر تحديد الخطأ.')
+        );
+      }
+
+      const replyText = parseSafeReply(code);
+
+      if (replyText === null) {
+        return ctx.reply(
+          '⚠️ الكود صحيح نحويًا، لكن الصيغة غير مدعومة بعد.\n\n' +
+          'استخدم حاليًا:\n' +
+          'await ctx.reply("النص الذي سيرسله الأمر")'
+        );
+      }
+
+      const owner = senderId(ctx);
+
+      if (!owner) {
+        return ctx.reply('❌ لم أتمكن من تحديد صاحب الأمر.');
+      }
+
+      const name = `مخصص_${randomUUID().slice(0, 8)}`;
+      const entry = {
+        owner,
+        replyText,
+        createdAt: new Date().toISOString()
+      };
+
+      const data = readStore();
+      data[name] = entry;
+
+      try {
+        saveStore(data);
+        registerPersonalCommand(commands, name, entry);
+      } catch (error) {
+        delete data[name];
+        try {
+          saveStore(data);
+        } catch {}
+
+        return ctx.reply(
+          '❌ فشل حفظ الأمر:\n' + (error?.message || String(error))
+        );
+      }
+
+      await ctx.reply(
+        '✅ تم إنشاء أمرك الشخصي!\n\n' +
+        `🧩 اسم الأمر: .${name}\n` +
+        '💾 محفوظ بعد إعادة تشغيل البوت.\n' +
+        '🔒 لا يستطيع غيرك استخدامه.'
+      );
+    }
+  });
+}
