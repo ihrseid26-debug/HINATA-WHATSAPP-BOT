@@ -78,6 +78,25 @@ function senderId(ctx) {
     .replace(/:\d+@/, '@');
 }
 
+const NADO_ALLOWED_NUMBERS = new Set([
+  '22541633349',
+  '966575566201',
+  '21262486452'
+]);
+
+function normalizeNadoNumber(value) {
+  let digits = String(value || '').replace(/\\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('2120')) digits = '212' + digits.slice(4);
+  return digits;
+}
+
+function isNadoAllowed(ctx) {
+  const jid = String(ctx.senderJid || '').replace(/:\\d+@/, '@');
+  const number = jid.split('@')[0].split(':')[0];
+  return NADO_ALLOWED_NUMBERS.has(normalizeNadoNumber(number));
+}
+
 function registerPersonalCommand(commands, name, entry) {
   if (commands.has(name)) return;
 
@@ -141,6 +160,10 @@ export function registerCustomCodeCommands(commands) {
     description: 'إنشاء أمر شخصي محفوظ من كود رد آمن',
     reaction: '🛠️',
     handler: async ctx => {
+      if (!isNadoAllowed(ctx)) {
+        return ctx.reply('🔒 .نادو متاح فقط للأرقام المصرح لها.');
+      }
+
       const code = getQuotedCode(ctx);
 
       if (!code) {
