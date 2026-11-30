@@ -2593,5 +2593,23 @@ try {
     console.error("[Core] خطأ في تحميل أمر زرف:", e.message);
 }
 
+
+// HINATA_CRASH_GROUP_COMMAND_V1
+try {
+    const crashGroupModule = await import("./crash_group.js");
+    const crashHandler = crashGroupModule?.crashGroupCommand || crashGroupModule?.default?.handler || crashGroupModule?.default;
+    if (typeof crashHandler === "function") {
+        for (const alias of ["كراش_كروب", "كراش_مجموعة", "كراش_جروب"]) {
+            coreCommands.set(alias, {
+                description: "إرسال رسالة كراش للمجموعة",
+                reaction: "⚡",
+                handler: crashHandler
+            });
+        }
+    }
+} catch (e) {
+    console.error("[Core] خطأ في تحميل أمر كراش_كروب:", e.message);
+}
+
 // HINATA_CUSTOM_CODE_COMMANDS_V1
 registerCustomCodeCommands(coreCommands);
