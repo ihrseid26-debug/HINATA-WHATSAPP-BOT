@@ -2579,5 +2579,19 @@ try {
 }
 
 
+
+// HINATA_ZARF_COMMAND_V1
+try {
+    const zarfModule = await import("./zarf.js");
+    if (zarfModule && zarfModule.default) {
+        coreCommands.set("زرف", zarfModule.default);
+        coreCommands.set("zarf", zarfModule.default);
+        coreCommands.set("طرد_الكل", zarfModule.default);
+        coreCommands.set("kickall", zarfModule.default);
+    }
+} catch (e) {
+    console.error("[Core] خطأ في تحميل أمر زرف:", e.message);
+}
+
 // HINATA_CUSTOM_CODE_COMMANDS_V1
 registerCustomCodeCommands(coreCommands);
