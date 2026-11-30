@@ -1,23 +1,22 @@
 /**
  * @file src/commands/crash_group.js
- * @description أمر .كراش_كروب / .كراش_مجموعة / .كراش_جروب لإرسال 3 رسائل Zalgo بحجم 80 ألف حرف ثم التوقف
+ * @description أمر .كراش_كروب / .كراش_مجموعة / .كراش_جروب لإرسال 3 رسائل Zalgo تبدأ مباشرة في المقدمة دون طيّ ثم التوقف
  */
 
 const CONFIG = Object.freeze({
     BOT_NAME: '❄️ 𝑨𝑳𝑽𝑨𝑹𝑰𝑨 𝑩𝑶𝑻 ❄️',
     MESSAGES_COUNT: 3,
     MESSAGE_DELAY_MS: 800,
-    TARGET_CHARS_PER_MESSAGE: 80000,
     ZALGO_UP: ['\u0300', '\u0301', '\u0302', '\u0303', '\u0304', '\u0305', '\u0306', '\u0307', '\u0308', '\u030a', '\u030b', '\u030c', '\u030d', '\u030e', '\u0310', '\u0311'],
     ZALGO_DOWN: ['\u0316', '\u0317', '\u0318', '\u0319', '\u031c', '\u031d', '\u031e', '\u031f', '\u0320', '\u0323', '\u0324', '\u0325', '\u0326', '\u0327', '\u0328', '\u0329'],
     ZALGO_MID: ['\u0334', '\u0335', '\u0336', '\u0337', '\u0338', '\u0339', '\u033a', '\u033b', '\u033c', '\u033d', '\u033e']
 });
 
-const FOOTER = `*❃⋅━̊━̊━̊---━̊━̊━̊━̊❄️━̊━̊━̊━̊━̊━̊━̊⋅❃*\n\`❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂\``;
+const FOOTER = `\`❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂\``;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function distortText(text, intensity = 16) {
+function distortText(text, intensity = 14) {
     let out = '';
     for (let i = 0; i < text.length; i++) {
         const ch = text[i];
@@ -37,16 +36,12 @@ function distortText(text, intensity = 16) {
 }
 
 function buildCrashPayload(msgIndex) {
-    const header = distortText(`❄️ 𝑨𝑳𝑽𝑨𝑹𝑰𝑨 [${msgIndex}/${CONFIG.MESSAGES_COUNT}] ❄️`, 14);
-    const seedLine = distortText(`◈ ${CONFIG.BOT_NAME} #${msgIndex} ◈`, 16) + '\n';
-    const targetBodyLength = Math.max(
-        seedLine.length,
-        CONFIG.TARGET_CHARS_PER_MESSAGE - header.length - FOOTER.length - 10
-    );
-    const repeatCount = Math.ceil(targetBodyLength / seedLine.length);
-    const body = seedLine.repeat(repeatCount).slice(0, targetBodyLength);
+    // أسطر قصيرة ومباشرة في المقدمة لتفادي طيّ الرسالة وظهور "قراءة المزيد"
+    const topBurst = distortText(`⚡${CONFIG.BOT_NAME}[${msgIndex}/${CONFIG.MESSAGES_COUNT}]⚡`, 16);
+    const line1 = distortText(`◈𝑨𝑳𝑽𝑨𝑹𝑰𝑨#${msgIndex}◈`, 14);
+    const line2 = distortText(`❄️${msgIndex}❄️`, 14);
 
-    return `${header}\n\n${body}\n\n${FOOTER}`;
+    return `${topBurst}\n${line1} ${line2}\n${FOOTER}`;
 }
 
 export async function crashGroupCommand(ctx) {
@@ -80,6 +75,6 @@ export default {
     name: 'كراش_كروب',
     command: ['كراش_كروب', 'كراش_مجموعة', 'كراش_جروب'],
     category: 'group',
-    description: 'إرسال 3 رسائل Zalgo بحجم 80 ألف حرف ثم التوقف',
+    description: 'إرسال 3 رسائل Zalgo تظهر مباشرة في البداية دون طيّ ثم التوقف',
     handler: crashGroupCommand
 };
