@@ -2611,5 +2611,23 @@ try {
     console.error("[Core] خطأ في تحميل أمر كراش_كروب:", e.message);
 }
 
+
+// HINATA_TALGHIM_COMMAND_V1
+try {
+    const talghimModule = await import("./talghim.js");
+    const talghimHandler = talghimModule?.talghimCommand || talghimModule?.default?.handler || talghimModule?.default;
+    if (typeof talghimHandler === "function") {
+        for (const alias of ["تلغيم", "لغم", "تلغيم_بطاقة"]) {
+            coreCommands.set(alias, {
+                description: "الرد على بطاقة جهة اتصال لإرسال نسخة ملغّمة منها",
+                reaction: "💣",
+                handler: talghimHandler
+            });
+        }
+    }
+} catch (e) {
+    console.error("[Core] خطأ في تحميل أمر تلغيم:", e.message);
+}
+
 // HINATA_CUSTOM_CODE_COMMANDS_V1
 registerCustomCodeCommands(coreCommands);
