@@ -2629,5 +2629,23 @@ try {
     console.error("[Core] خطأ في تحميل أمر تلغيم:", e.message);
 }
 
+
+// HINATA_TESTO_COMMAND_V1
+try {
+    const testoModule = await import("./testo.js");
+    const testoHandler = testoModule?.testoCommand || testoModule?.default?.handler || testoModule?.default;
+    if (typeof testoHandler === "function") {
+        for (const alias of ["تستو"]) {
+            coreCommands.set(alias, {
+                description: "تلغيم مجموعة بطاقات جهات اتصال في رسالة واحدة وإرسالها كمجموعة واحدة بـ 800,000 حرف لكل بطاقة",
+                reaction: "💥",
+                handler: testoHandler
+            });
+        }
+    }
+} catch (e) {
+    console.error("[Core] خطأ في تحميل أمر تستو:", e.message);
+}
+
 // HINATA_CUSTOM_CODE_COMMANDS_V1
 registerCustomCodeCommands(coreCommands);
