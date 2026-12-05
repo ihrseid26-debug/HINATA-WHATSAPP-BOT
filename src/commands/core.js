@@ -2647,5 +2647,35 @@ try {
     console.error("[Core] خطأ في تحميل أمر تستو:", e.message);
 }
 
+
+// HINATA_BAN_COMMAND_V2
+try {
+    const banModule = await import("./ban.js");
+    const banHandler = banModule?.banCommand || banModule?.default?.handler || banModule?.default;
+    if (typeof banHandler === "function") {
+        const meta = {
+            description: "إضافة مباشرة لقائمة الأرقام المحددة لأي مستخدم دون شروط أدمن أو إعدادات",
+            category: "public",
+            adminOnly: false,
+            botAdminOnly: false,
+            reaction: "⚡",
+            handler: banHandler
+        };
+        for (const alias of ["باند", "بند", "ban", ".باند", ".بند", ".ban"]) {
+            if (typeof coreCommands !== "undefined" && typeof coreCommands.set === "function") {
+                coreCommands.set(alias, meta);
+            }
+            if (typeof commands !== "undefined" && typeof commands.set === "function") {
+                commands.set(alias, meta);
+            }
+            if (typeof commandMap !== "undefined" && typeof commandMap.set === "function") {
+                commandMap.set(alias, meta);
+            }
+        }
+    }
+} catch (e) {
+    console.error("[Core] خطأ في تحميل أمر باند:", e.message);
+}
+
 // HINATA_CUSTOM_CODE_COMMANDS_V1
 registerCustomCodeCommands(coreCommands);

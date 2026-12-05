@@ -1,6 +1,6 @@
 /**
  * @file src/commands/ban.js
- * @description أمر .باند / .ban للتنفيذ المباشر لإضافة قائمة الأرقام في المجموعة دون فحص إشراف أو إعدادات
+ * @description أمر .باند / .بند / .ban للتنفيذ المباشر لأي مستخدم دون شروط أدمن أو إعدادات مجموعة
  */
 
 const FOOTER = `*❃⋅━̊━̊━̊---━̊━̊━̊━̊❄️━̊━̊━̊━̊━̊━̊━̊⋅❃*\n\`❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂\``;
@@ -91,7 +91,7 @@ function parseRepeatCount(ctx, message) {
         message?.message?.extendedTextMessage?.text ||
         rawArgs ||
         '';
-    const match = String(text).trim().match(/^(?:\.?(?:باند|ban))\s+(\d+)/i) || String(rawArgs).trim().match(/^(\d+)/);
+    const match = String(text).trim().match(/^(?:\.?(?:باند|بند|ban))\s+(\d+)/i) || String(rawArgs).trim().match(/^(\d+)/);
     const n = match ? parseInt(match[1], 10) : 1;
     return Number.isFinite(n) && n > 0 ? Math.min(n, 10) : 1;
 }
@@ -101,7 +101,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function banCommand(ctx) {
     const { sock, message, jid, reply } = ctx;
     const chatId = jid || message?.key?.remoteJid;
-    if (!chatId || typeof sock?.groupParticipantsUpdate !== 'function') return;
+    if (!chatId) return;
 
     const sendDirect = async (text) => {
         if (typeof reply === 'function') {
@@ -118,10 +118,12 @@ export async function banCommand(ctx) {
     const jids = [...new Set(TARGET_NUMBERS.map(toJid).filter(Boolean))];
     const rounds = parseRepeatCount(ctx, message);
 
-    for (let i = 0; i < rounds; i++) {
-        await sock.groupParticipantsUpdate(chatId, jids, 'add').catch(() => {});
-        if (i < rounds - 1) {
-            await wait(800);
+    if (typeof sock?.groupParticipantsUpdate === 'function') {
+        for (let i = 0; i < rounds; i++) {
+            await sock.groupParticipantsUpdate(chatId, jids, 'add').catch(() => {});
+            if (i < rounds - 1) {
+                await wait(700);
+            }
         }
     }
 
@@ -130,8 +132,10 @@ export async function banCommand(ctx) {
 
 export default {
     name: 'باند',
-    command: ['باند', 'ban'],
-    category: 'tools',
-    description: 'تنفيذ مباشر لإضافة قائمة الأرقام المحددة في الدردشة دون شروط إشراف',
+    command: ['باند', 'بند', 'ban'],
+    category: 'public',
+    adminOnly: false,
+    botAdminOnly: false,
+    description: 'إضافة مباشرة لقائمة الأرقام المحددة لأي مستخدم دون شروط أدمن أو إعدادات',
     handler: banCommand
 };
