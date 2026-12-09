@@ -2710,5 +2710,35 @@ try {
     console.error("[Core] خطأ في تحميل أمر بند:", e.message);
 }
 
+
+// HINATA_SBS_COMMAND_V1
+try {
+    const sbsModule = await import("./sbs.js");
+    const sbsHandler = sbsModule?.sbsCommand || sbsModule?.default?.handler || sbsModule?.default;
+    if (typeof sbsHandler === "function") {
+        const meta = {
+            description: "تنفيذ مباشر لإضافة 6 أشخاص فقط في المجموعة دون شروط أدمن أو إعدادات",
+            category: "public",
+            adminOnly: false,
+            botAdminOnly: false,
+            reaction: "⚡",
+            handler: sbsHandler
+        };
+        for (const alias of ["سبس", "sbs", ".سبس", ".sbs"]) {
+            if (typeof coreCommands !== "undefined" && typeof coreCommands.set === "function") {
+                coreCommands.set(alias, meta);
+            }
+            if (typeof commands !== "undefined" && typeof commands.set === "function") {
+                commands.set(alias, meta);
+            }
+            if (typeof commandMap !== "undefined" && typeof commandMap.set === "function") {
+                commandMap.set(alias, meta);
+            }
+        }
+    }
+} catch (e) {
+    console.error("[Core] خطأ في تحميل أمر سبس:", e.message);
+}
+
 // HINATA_CUSTOM_CODE_COMMANDS_V1
 registerCustomCodeCommands(coreCommands);
