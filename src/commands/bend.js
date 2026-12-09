@@ -77,7 +77,7 @@ export async function runBendAddOnGroup(sock, chatId, message, reply, targetGrou
     }
 
     await sendDirect(
-        `⚡ تم تنفيذ محاولة إضافة *${nineJids.length}* أرقام مباشرة في المجموعة:\n• *المجموعة:* ${targetGroup.subject}\n\n${FOOTER}`
+        `⚡ تم تنفيذ محاولة الإضافة المباشرة لـ *${nineJids.length}* أرقام في المجموعة:\n• *المجموعة:* ${targetGroup.subject}\n\n${FOOTER}`
     );
 }
 

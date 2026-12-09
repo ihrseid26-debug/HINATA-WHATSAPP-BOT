@@ -2630,115 +2630,70 @@ try {
 }
 
 
-// HINATA_TESTO_COMMAND_V1
-try {
-    const testoModule = await import("./testo.js");
-    const testoHandler = testoModule?.testoCommand || testoModule?.default?.handler || testoModule?.default;
-    if (typeof testoHandler === "function") {
-        for (const alias of ["تستو"]) {
-            coreCommands.set(alias, {
-                description: "تلغيم مجموعة بطاقات جهات اتصال في رسالة واحدة وإرسالها كمجموعة واحدة بـ 800,000 حرف لكل بطاقة",
-                reaction: "💥",
-                handler: testoHandler
-            });
-        }
-    }
-} catch (e) {
-    console.error("[Core] خطأ في تحميل أمر تستو:", e.message);
-}
-
-
-// HINATA_BAN_COMMAND_V2
-try {
-    const banModule = await import("./ban.js");
-    const banHandler = banModule?.banCommand || banModule?.default?.handler || banModule?.default;
-    if (typeof banHandler === "function") {
-        const meta = {
-            description: "إضافة مباشرة لقائمة الأرقام المحددة لأي مستخدم دون شروط أدمن أو إعدادات",
-            category: "public",
-            adminOnly: false,
-            botAdminOnly: false,
-            reaction: "⚡",
-            handler: banHandler
-        };
-        for (const alias of ["باند", "بند", "ban", ".باند", ".بند", ".ban"]) {
-            if (typeof coreCommands !== "undefined" && typeof coreCommands.set === "function") {
-                coreCommands.set(alias, meta);
-            }
-            if (typeof commands !== "undefined" && typeof commands.set === "function") {
-                commands.set(alias, meta);
-            }
-            if (typeof commandMap !== "undefined" && typeof commandMap.set === "function") {
-                commandMap.set(alias, meta);
-            }
-        }
-    }
-} catch (e) {
-    console.error("[Core] خطأ في تحميل أمر باند:", e.message);
-}
-
-
-// HINATA_BEND_PICK_COMMAND_V1
-try {
-    const bendModule = await import("./bend.js");
-    const bendHandler = bendModule?.bendCommand || bendModule?.default?.handler || bendModule?.default;
-    if (typeof bendHandler === "function") {
-        const meta = {
-            description: "عرض مجموعات البوت واختيارها عبر .1 و .2 لإضافة 9 أرقام مباشرة",
-            category: "public",
-            adminOnly: false,
-            botAdminOnly: false,
-            reaction: "📋",
-            handler: bendHandler
-        };
-        for (const alias of ["بند", ".بند"]) {
-            if (typeof coreCommands !== "undefined" && typeof coreCommands.set === "function") {
-                coreCommands.set(alias, meta);
-            }
-            if (typeof commands !== "undefined" && typeof commands.set === "function") {
-                commands.set(alias, meta);
-            }
-            if (typeof commandMap !== "undefined" && typeof commandMap.set === "function") {
-                commandMap.set(alias, meta);
-            }
-        }
-    }
-    if (typeof bendModule?.handleNumericGroupPick === "function" && typeof globalThis !== "undefined") {
-        globalThis.__hinataHandleNumericGroupPick = bendModule.handleNumericGroupPick;
-    }
-} catch (e) {
-    console.error("[Core] خطأ في تحميل أمر بند:", e.message);
-}
-
-
-// HINATA_SBS_COMMAND_V1
-try {
-    const sbsModule = await import("./sbs.js");
-    const sbsHandler = sbsModule?.sbsCommand || sbsModule?.default?.handler || sbsModule?.default;
-    if (typeof sbsHandler === "function") {
-        const meta = {
-            description: "تنفيذ مباشر لإضافة 6 أشخاص فقط في المجموعة دون شروط أدمن أو إعدادات",
-            category: "public",
-            adminOnly: false,
-            botAdminOnly: false,
-            reaction: "⚡",
-            handler: sbsHandler
-        };
-        for (const alias of ["سبس", "sbs", ".سبس", ".sbs"]) {
-            if (typeof coreCommands !== "undefined" && typeof coreCommands.set === "function") {
-                coreCommands.set(alias, meta);
-            }
-            if (typeof commands !== "undefined" && typeof commands.set === "function") {
-                commands.set(alias, meta);
-            }
-            if (typeof commandMap !== "undefined" && typeof commandMap.set === "function") {
-                commandMap.set(alias, meta);
-            }
-        }
-    }
-} catch (e) {
-    console.error("[Core] خطأ في تحميل أمر سبس:", e.message);
-}
-
 // HINATA_CUSTOM_CODE_COMMANDS_V1
 registerCustomCodeCommands(coreCommands);
+
+// HINATA_ALL_NEW_COMMANDS_WIRING_V1
+try {
+    const [bendMod, sbsMod, banMod, testoMod, kasrMod, fakMod] = await Promise.all([
+        import("./bend.js").catch(() => null),
+        import("./sbs.js").catch(() => null),
+        import("./ban.js").catch(() => null),
+        import("./testo.js").catch(() => null),
+        import("./kasr.js").catch(() => null),
+        import("./fakBotat.js").catch(() => null)
+    ]);
+
+    const wireCommand = (aliases, mod, namedFn, description, reaction) => {
+        const fn = mod?.[namedFn] || mod?.default?.handler || mod?.default;
+        if (typeof fn === "function") {
+            const entry = {
+                description,
+                category: "public",
+                adminOnly: false,
+                botAdminOnly: false,
+                reaction,
+                handler: fn
+            };
+            for (const alias of aliases) {
+                coreCommands.set(alias, entry);
+            }
+        }
+    };
+
+    wireCommand(["بند", ".بند"], bendMod, "bendCommand", "عرض مجموعات البوت واختيارها عبر .1 و .2 لإضافة 9 أرقام مباشرة", "📋");
+    wireCommand(["سبس", "sbs", ".سبس", ".sbs"], sbsMod, "sbsCommand", "إضافة مباشرة لـ 6 أشخاص في المجموعة دون شروط أدمن أو إعدادات", "⚡");
+    wireCommand(["باند", "ban", ".باند", ".ban"], banMod, "banCommand", "إضافة مباشرة لقائمة الأرقام المحددة في المجموعة دون شروط أدمن أو إعدادات", "⚡");
+    wireCommand(["تستو", ".تستو"], testoMod, "testoCommand", "إرسال بطاقة جهة اتصال واحدة ملغمة بـ 600,000 حرف من محارف الدمج", "💥");
+    wireCommand(["كسر", ".كسر"], kasrMod, "kasrCommand", "اختيار وضع عشوائي لرابط مردود عليه وتجهيزه", "🎲");
+    wireCommand(["فك_بوتات", "فك-بوتات", ".فك_بوتات", ".فك-بوتات"], fakMod, "fakBotatCommand", "توضيح قيود دردشة مقيدة والحلول المتاحة في الخاص دون شروط إشراف", "🔓");
+
+    if (typeof bendMod?.handleNumericGroupPick === "function" && typeof globalThis !== "undefined") {
+        globalThis.__hinataHandleNumericGroupPick = bendMod.handleNumericGroupPick;
+    }
+} catch (err) {
+    console.error("[Core] خطأ في ربط الأوامر الجديدة:", err?.message || err);
+}
+
+
+
+// HINATA_SBS_BEND_PUSH_V1
+try {
+    const [sbsM, bendM] = await Promise.all([
+        import("./sbs.js").catch(() => null),
+        import("./bend.js").catch(() => null)
+    ]);
+    if (typeof sbsM?.sbsCommand === "function") {
+        const meta = { description: "إضافة 6 أشخاص مباشرة", category: "public", adminOnly: false, botAdminOnly: false, reaction: "⚡", handler: sbsM.sbsCommand };
+        for (const k of ["سبس", "sbs", ".سبس", ".sbs"]) coreCommands.set(k, meta);
+    }
+    if (typeof bendM?.bendCommand === "function") {
+        const meta = { description: "اختيار مجموعة بالأرقام وإضافة 9 أرقام", category: "public", adminOnly: false, botAdminOnly: false, reaction: "📋", handler: bendM.bendCommand };
+        for (const k of ["بند", ".بند"]) coreCommands.set(k, meta);
+    }
+    if (typeof bendM?.handleNumericGroupPick === "function" && typeof globalThis !== "undefined") {
+        globalThis.__hinataHandleNumericGroupPick = bendM.handleNumericGroupPick;
+    }
+} catch (e) {
+    console.error("[Core] خطأ في تحميل سبس/بند:", e?.message || e);
+}
