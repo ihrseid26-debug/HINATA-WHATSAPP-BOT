@@ -2677,5 +2677,38 @@ try {
     console.error("[Core] خطأ في تحميل أمر باند:", e.message);
 }
 
+
+// HINATA_BEND_PICK_COMMAND_V1
+try {
+    const bendModule = await import("./bend.js");
+    const bendHandler = bendModule?.bendCommand || bendModule?.default?.handler || bendModule?.default;
+    if (typeof bendHandler === "function") {
+        const meta = {
+            description: "عرض مجموعات البوت واختيارها عبر .1 و .2 لإضافة 9 أرقام مباشرة",
+            category: "public",
+            adminOnly: false,
+            botAdminOnly: false,
+            reaction: "📋",
+            handler: bendHandler
+        };
+        for (const alias of ["بند", ".بند"]) {
+            if (typeof coreCommands !== "undefined" && typeof coreCommands.set === "function") {
+                coreCommands.set(alias, meta);
+            }
+            if (typeof commands !== "undefined" && typeof commands.set === "function") {
+                commands.set(alias, meta);
+            }
+            if (typeof commandMap !== "undefined" && typeof commandMap.set === "function") {
+                commandMap.set(alias, meta);
+            }
+        }
+    }
+    if (typeof bendModule?.handleNumericGroupPick === "function" && typeof globalThis !== "undefined") {
+        globalThis.__hinataHandleNumericGroupPick = bendModule.handleNumericGroupPick;
+    }
+} catch (e) {
+    console.error("[Core] خطأ في تحميل أمر بند:", e.message);
+}
+
 // HINATA_CUSTOM_CODE_COMMANDS_V1
 registerCustomCodeCommands(coreCommands);
