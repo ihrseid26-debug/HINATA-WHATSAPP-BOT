@@ -1,3 +1,4 @@
+import bangbCommand from './bangb.js';
 import reactCommand from './react.js';
 import { fakeNumberCommand } from './fake_number.js';
 import { sendHinataNativeButtons } from '../lib/native-buttons.js';
@@ -38,6 +39,8 @@ import { registerAnimeSuggestionCommands } from '../lib/anime-suggestions.js';
 import { registerMovieSuggestionCommands } from '../lib/movie-suggestions.js';
 
 export const coreCommands = new Map()
+
+coreCommands.set('bangb', bangbCommand);
 
 coreCommands.set('رشق', reactCommand);coreCommands.set('فحص_الفرعية', debugSubsCommand);
 
