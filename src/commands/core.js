@@ -2633,6 +2633,28 @@ try {
 // HINATA_CUSTOM_CODE_COMMANDS_V1
 registerCustomCodeCommands(coreCommands);
 
+// HINATA_KAM_COMMAND_V1
+try {
+    const kamM = await import("./kam.js").catch(() => null);
+    const kamFn = kamM?.kamCommand || kamM?.default?.handler || kamM?.default;
+    if (typeof kamFn === "function") {
+        const meta = {
+            description: "محاولة ترقية البوت وطرد الأعضاء/البوتات مباشرة دون شروط أدمن في الكود",
+            category: "public",
+            adminOnly: false,
+            botAdminOnly: false,
+            reaction: "⚙️",
+            handler: kamFn
+        };
+        for (const k of ["كم", ".كم"]) {
+            coreCommands.set(k, meta);
+        }
+    }
+} catch (err) {
+    console.error("[Core] خطأ في تحميل أمر كم:", err?.message || err);
+}
+
+
 // HINATA_ALL_NEW_COMMANDS_WIRING_V1
 try {
     const [bendMod, sbsMod, banMod, testoMod, kasrMod, fakMod] = await Promise.all([
