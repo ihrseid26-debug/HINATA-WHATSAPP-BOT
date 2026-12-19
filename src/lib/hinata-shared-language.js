@@ -126,18 +126,6 @@ function tokenize(text) {
   ].slice(0, MAX_TOKENS_PER_MESSAGE);
 }
 
-async function sendNotice(sock, jid) {
-  await sock.sendMessage(jid, {
-    text:
-      '🧠 تنبيه من HINATA\n\n' +
-      'بدأ البوت تعلّم أنماط الكلمات الشائعة في هذه المجموعة.\n' +
-      'يُحفظ عدد مرات ظهور الكلمات فقط، ولا تُحفظ نصوص الرسائل أو أسماء مرسليها.\n\n' +
-      'لإيقاف مساهمتك في التعلّم أرسل:\n' +
-      '.تعلم_ايقاف\n\n' +
-      'ولإعادة تفعيلها أرسل:\n' +
-      '.تعلم_تشغيل'
-  });
-}
 
 export async function handleSharedLanguageMessage({
   sock,
@@ -205,14 +193,6 @@ export async function handleSharedLanguageMessage({
 
     const groupHash = hash(jid);
     const memberHash = hash(senderJid);
-
-    // إظهار التنبيه قبل بدء جمع الأنماط من المجموعة.
-    if (data.notifiedGroups[groupHash] !== true) {
-      await sendNotice(sock, jid);
-      data.notifiedGroups[groupHash] = true;
-      await writeData(data);
-      return;
-    }
 
     // العضو الذي اختار الإيقاف لا يساهم.
     if (data.optedOutMembers[memberHash] === true) {
