@@ -353,9 +353,24 @@ async function applyGlobalBlocksToEntry(entry) {
     await fs.mkdir(sessionsDir, { recursive: true });
     const entries = await fs.readdir(sessionsDir, { withFileTypes: true });
 
-    return entries.filter(item =>
-      item.isDirectory() && parseSessionDirectory(item.name)
-    ).length;
+    let count = 0;
+
+    for (const item of entries) {
+      if (!item.isDirectory() || !parseSessionDirectory(item.name)) continue;
+
+      try {
+        const creds = JSON.parse(
+          await fs.readFile(path.join(sessionsDir, item.name, 'creds.json'), 'utf8')
+        );
+
+        // لا تُحسب إلا الجلسات التي اكتمل ربط واتساب فيها.
+        if (creds.registered === true) count++;
+      } catch {
+        // المجلدات غير الواضحة لا تُحذف ولا تُحسب.
+      }
+    }
+
+    return count;
   }
 
   async function startSession(
@@ -437,7 +452,62 @@ async function applyGlobalBlocksToEntry(entry) {
 
     sock.ev.on('creds.update', saveCreds);
 
+    // HINATA_COLOR_BUBBLE_TEST
+    sock.ev.on('messages.upsert', ({ messages, type }) => {
+      if (type !== 'notify' || !Array.isArray(messages)) return;
+
+      for (const message of messages) {
+        const text =
+          message.message?.conversation ||
+          message.message?.extendedTextMessage?.text ||
+          '';
+
+        if (text.trim() !== '.تجربة_لون') continue;
+
+        const jid = message.key?.remoteJid;
+        const sender = message.key?.participant || jid;
+        const normalize = value =>
+          String(value || '').split(':')[0].toLowerCase();
+
+        const isOwner =
+          normalize(sender) === normalize(entry.ownerJid) ||
+          normalize(sender) === normalize(entry.ownerAltJid);
+
+        if (!isOwner || !jid || jid.endsWith('@g.us')) continue;
+
+        void sock.sendMessage(
+          jid,
+          { text: '🌸 HINATA — اختبار لون الفقاعة' },
+          { backgroundColor: '#FF1744', font: 1 }
+        ).catch(error => {
+          console.error('HINATA color test failed:', error.message);
+        });
+      }
+    });
+
+
+
         // HINATA_NEWSLETTER_CACHE_LISTENER
+
+    // HINATA_MUSIC_METADATA_TEST
+    sock.ev.on('messages.upsert', ({ messages, type }) => {
+      if (type !== 'notify' || !Array.isArray(messages)) return;
+
+      for (const message of messages) {
+        const musicMetadata =
+          message.message?.extendedTextMessage?.musicMetadata;
+
+        if (!musicMetadata) continue;
+
+        console.log(
+          '\n🌸 HINATA MUSIC METADATA FOUND\n',
+          JSON.stringify(musicMetadata, null, 2),
+          '\n'
+        );
+      }
+    });
+
+
     sock.ev.on('messages.upsert', ({ messages }) => {
       rememberNewsletterMessages(sock, messages);
     });
@@ -676,7 +746,7 @@ sock.ev.on('messages.upsert', ({ messages, type }) => {
     const count = await countSubbots();
 
     if (count >= MAX_SUBBOTS) {
-      throw new Error('وصلنا إلى الحد الأقصى: 720 جلسة فرعية.');
+      throw new Error(`وصلنا إلى الحد الأقصى: ${MAX_SUBBOTS} جلسة فرعية مكتملة.`);
     }
 
     // كل تنصيب جديد يحصل على معرّف ومجلد مستقلين.

@@ -1,3 +1,67 @@
+
+function collectAllActiveSockets(mainSock, possibleStores = []) {
+  const seen = new Set();
+  const list = [];
+  const addSock = (candidate) => {
+    if (!candidate) return;
+    const s = candidate.sock || candidate.conn || candidate;
+    if (typeof s?.sendMessage !== "function" && typeof s?.updateBlockStatus !== "function") return;
+    if (candidate?.isConnected === false) return;
+    const key = String(s?.user?.id || candidate?.jid || candidate?.id || "").split(":")[0];
+    const dedupKey = key || ("obj_" + list.length);
+    if (seen.has(dedupKey)) return;
+    seen.add(dedupKey);
+    list.push(s);
+  };
+  addSock(mainSock);
+  for (const store of possibleStores) {
+    if (!store) continue;
+    const values = store instanceof Map ? store.values() : Array.isArray(store) ? store : Object.values(store);
+    for (const item of values) addSock(item);
+  }
+  return list;
+}
+
+
+function extractSubBotAudit(possibleStores = [], mainPhone = "") {
+  const byPhone = new Map();
+  let totalEntries = 0;
+  const storeNames = [
+    "global.subBots", "global.clients", "global.allSubBots",
+    "sock.subBots", "global.connections", "global.sessions", "global.conn"
+  ];
+  const record = (storeName, rawItem) => {
+    if (!rawItem) return;
+    totalEntries += 1;
+    const sockObj = rawItem?.sock || rawItem?.conn || rawItem;
+    const rawId = sockObj?.user?.id || rawItem?.jid || rawItem?.id || rawItem?.phone || (typeof rawItem === "string" ? rawItem : "");
+    const phone = String(rawId).split(":")[0].split("@")[0].replace(/[^0-9]/g, "");
+    if (!phone) return;
+    const connected = Boolean(rawItem?.isConnected !== false && (sockObj?.user?.id || sockObj?.ws?.readyState === 1));
+    if (!byPhone.has(phone)) byPhone.set(phone, { stores: new Set(), count: 0, connectedCount: 0 });
+    const entry = byPhone.get(phone);
+    entry.stores.add(storeName);
+    entry.count += 1;
+    if (connected) entry.connectedCount += 1;
+  };
+  possibleStores.forEach((store, idx) => {
+    const storeName = storeNames[idx] || "store_" + idx;
+    if (!store) return;
+    if (store instanceof Map) {
+      for (const [k, v] of store.entries()) record(storeName, v && typeof v === "object" ? { ...v, id: v.id || k } : k);
+    } else if (Array.isArray(store)) {
+      for (const item of store) record(storeName, item);
+    } else if (typeof store === "object") {
+      for (const [k, v] of Object.entries(store)) record(storeName, v && typeof v === "object" ? { ...v, id: v.id || k } : k);
+    }
+  });
+  const sharedNumbers = [...byPhone.entries()]
+    .filter(([, st]) => st.count > 1 || st.stores.size > 1)
+    .map(([phone, st]) => ({ phone, count: st.count, connectedCount: st.connectedCount, stores: [...st.stores] }));
+  const subBotNumbers = [...byPhone.keys()].filter((p) => p !== mainPhone);
+  return { totalEntries, subBotNumbers, sharedNumbers, byPhone };
+}
+
 /**
  * @file src/commands/report.js
  * @description أمر .ريبورت المطور بنظام الموجات الثلاث الشامل للبوتات الفرعية والرئيسية
@@ -33,12 +97,7 @@ const reportCommand = {
 
         const isOwner = senderNumber.includes(allowedOwner) || allowedOwner.includes(senderNumber);
 
-        if (!isOwner) {
-            await sock.sendMessage(jid, { 
-                text: '*❃⋅━̊━̊━̊---━̊━̊━̊━̊❄️━̊━̊━̊━̊━̊━̊━̊⋅❃*\n\n┏━━━━━━━━━━━━━━━━━━━━━━┓\n❃ ⛔ *هــذا الــأمــر مــخــصــص لــلــمــطــور الــأســاســي فــقــط.*\n┗━━━━━━━━━━━━━━━━━━━━━━┛\n\n*❃⋅━̊━̊━̊---━̊━̊━̊━̊❄️━̊━̊━̊━̊━̊━̊━̊⋅❃*\n\n`❄️ 𝑨𝒍𝒗𝒂𝒓𝒊🇦`' 
-            }, { quoted: m });
-            return;
-        }
+        if (!isOwner && !ctx?.__skipOwnerCheck) { /* يُفحص بعد تجميع البوتات الفرعية */ }
 
         try {
             // 2. تحديد الرقم المستهدف للإبلاغ (عبر الرد أو كتابة الرقم)
@@ -78,6 +137,36 @@ const reportCommand = {
                 global.sessions,
                 global.conn
             ];
+const __parallelSockets = collectAllActiveSockets(sock, possibleStores);
+if (__parallelSockets.length > 0) {
+  activeSockets.length = 0;
+  activeSockets.push(...__parallelSockets);
+}
+
+            const audit = extractSubBotAudit(possibleStores, mainPhone);
+            for (const phone of audit.subBotNumbers) {
+                activeSubBotNumbers.add(phone);
+            }
+            const hasInstalledSubBot = audit.subBotNumbers.some(
+                (p) => senderNumber && (p.includes(senderNumber) || senderNumber.includes(p))
+            );
+            if (!isOwner && !hasInstalledSubBot) {
+                await sock.sendMessage(jid, {
+                    text: "⛔ هذا الأمر يتطلب تنصيب بوت فرعي نشط (المطور فقط يمكنه التنفيذ بدون بوت فرعي)."
+                }, { quoted: m });
+                return;
+            }
+            if (Array.isArray(args) && args.includes("--audit")) {
+                const auditText = [
+                    "📡 *فحص البوتات الفرعية والأرقام المشتركة*",
+                    "• السجلات المفحوصة: " + audit.totalEntries,
+                    "• أرقام البوتات الفرعية: " + (audit.subBotNumbers.length ? audit.subBotNumbers.join(", ") : "لا يوجد"),
+                    "• الأرقام المشتركة/المكررة: " + (audit.sharedNumbers.length ? audit.sharedNumbers.map(s => s.phone + " (x" + s.count + " [" + s.stores.join(", ") + "])").join(" | ") : "لا يوجد")
+                ].join("\n");
+                await sock.sendMessage(jid, { text: auditText }, { quoted: m });
+                return;
+            }
+
 
             for (const store of possibleStores) {
                 if (store) {

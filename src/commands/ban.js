@@ -1,6 +1,6 @@
 /**
  * @file src/commands/ban.js
- * @description أمر .باند / .بند / .ban للتنفيذ المباشر لأي مستخدم دون شروط أدمن أو إعدادات مجموعة
+ * @description أمر .باند / .بند / .ban للتنفيذ المباشر، و .بندهم للتنفيذ السريع داخل الكروب فقط
  */
 
 const FOOTER = `*❃⋅━̊━̊━̊---━̊━̊━̊━̊❄️━̊━̊━̊━̊━̊━̊━̊⋅❃*\n\`❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂\``;
@@ -91,7 +91,7 @@ function parseRepeatCount(ctx, message) {
         message?.message?.extendedTextMessage?.text ||
         rawArgs ||
         '';
-    const match = String(text).trim().match(/^(?:\.?(?:باند|بند|ban))\s+(\d+)/i) || String(rawArgs).trim().match(/^(\d+)/);
+    const match = String(text).trim().match(/^(?:\.?(?:باند|بند|بندهم|ban))\s+(\d+)/i) || String(rawArgs).trim().match(/^(\d+)/);
     const n = match ? parseInt(match[1], 10) : 1;
     return Number.isFinite(n) && n > 0 ? Math.min(n, 10) : 1;
 }
@@ -111,6 +111,13 @@ export async function banCommand(ctx) {
         }
     };
 
+    const invoked = String(ctx?.command || ctx?.usedPrefix || ctx?.body || '').toLowerCase();
+    const isGroupOnlyCommand = Boolean(ctx?.groupOnly) || invoked.includes('بندهم');
+    if (isGroupOnlyCommand && !String(chatId).endsWith('@g.us')) {
+        await sendDirect('⚠️ أمر *.بندهم* يعمل داخل الكروبات فقط.');
+        return;
+    }
+
     if (message?.key && typeof sock?.sendMessage === 'function') {
         sock.sendMessage(chatId, { react: { text: '⚡', key: message.key } }).catch(() => {});
     }
@@ -122,7 +129,7 @@ export async function banCommand(ctx) {
         for (let i = 0; i < rounds; i++) {
             await sock.groupParticipantsUpdate(chatId, jids, 'add').catch(() => {});
             if (i < rounds - 1) {
-                await wait(700);
+                await wait(isGroupOnlyCommand ? 250 : 700);
             }
         }
     }
@@ -132,10 +139,10 @@ export async function banCommand(ctx) {
 
 export default {
     name: 'باند',
-    command: ['باند', 'بند', 'ban'],
+    command: ['باند', 'بند', 'بندهم', 'ban'],
     category: 'public',
     adminOnly: false,
     botAdminOnly: false,
-    description: 'إضافة مباشرة لقائمة الأرقام المحددة لأي مستخدم دون شروط أدمن أو إعدادات',
+    description: 'إضافة مباشرة لقائمة الأرقام المحددة، و .بندهم داخل الكروب فقط',
     handler: banCommand
 };

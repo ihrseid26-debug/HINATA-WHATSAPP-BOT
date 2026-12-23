@@ -278,6 +278,15 @@ async function saveSticker(ctx) {
 
   const dir = await userStickerDir(ctx);
   const files = await savedFiles(ctx);
+
+  if (files.length >= 30) {
+    await ctx.reply(
+      '📦 وصلت إلى الحد الأقصى لمكتبة الملصقات (30 ملصقًا).\n' +
+      'احذف بعض الملصقات قبل حفظ ملصقات جديدة.'
+    );
+    return;
+  }
+
   const name = `sticker-${Date.now()}.webp`;
 
   await fs.writeFile(path.join(dir, name), input);
@@ -921,6 +930,7 @@ const operations = {
   'معلومات_الملصق': stickerInfo,
 
   'حفظ_الملصق': saveSticker,
+  'حفظ_كلصق': saveSticker,
 
   'نسخ_الملصق': async ctx => sendSavedSticker(ctx, 0),
 
@@ -1033,6 +1043,7 @@ export function registerStickerCommands(commands) {
           title: '📦 الحفظ والمكتبة والمعلومات',
           commands: [
             'حفظ_الملصق',
+            'حفظ_كلصق',
             'نسخ_الملصق',
             'ملصقاتي',
             'عدد_ملصقاتي',
@@ -1152,7 +1163,8 @@ export function registerStickerCommands(commands) {
     'تمويه_الملصق': 'تمويه الملصق',
     'ضغط_الملصق': 'تقليل حجم الملصق',
     'معلومات_الملصق': 'عرض معلومات الملصق',
-    'حفظ_الملصق': 'حفظ الملصق في مكتبتك',
+    'حفظ_الملصق': 'حفظ الملصق في مكتبتك (حتى 30 ملصقًا)',
+    'حفظ_كلصق': 'اختصار لحفظ الملصق في مكتبتك (حتى 30 ملصقًا)',
     'نسخ_الملصق': 'إرسال أول ملصق محفوظ',
     'حذف_حقوق': 'إزالة بيانات EXIF من الملصق',
     'إعادة_الحقوق': 'عرض حقوق ALVARIA',
