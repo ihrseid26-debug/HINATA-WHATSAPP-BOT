@@ -208,7 +208,11 @@ export async function sendHinataNativeButtons(
     button => button?.type === 'cta_copy'
   );
 
-  const wireMessage = isCopyCodeButton
+  const isNativeSelect = buttons.some(
+    button => button?.type === 'single_select'
+  );
+
+  const wireMessage = isCopyCodeButton || isNativeSelect
     ? fullMessage.message
     : {
         documentWithCaptionMessage: {
