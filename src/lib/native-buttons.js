@@ -194,7 +194,17 @@ export async function sendHinataNativeButtons(
 
   const fullMessage = await generateWAMessageFromContent(
     jid,
-    { interactiveMessage },
+    {
+      viewOnceMessage: {
+        message: {
+          messageContextInfo: {
+            deviceListMetadata: {},
+            deviceListMetadataVersion: 2
+          },
+          interactiveMessage
+        }
+      }
+    },
     messageOptions
   );
 
@@ -202,25 +212,8 @@ export async function sendHinataNativeButtons(
     throw new Error('فشل تكوين رسالة الأزرار');
   }
 
-  // رسائل cta_copy تُرسل مباشرة دون تغليفها كمستند.
-  // بقية أزرار HINATA تحتفظ ببنية الإرسال القديمة.
-  const isCopyCodeButton = buttons.some(
-    button => button?.type === 'cta_copy'
-  );
-
-  const isNativeSelect = buttons.some(
-    button => button?.type === 'single_select'
-  );
-
-  const wireMessage = isCopyCodeButton || isNativeSelect
-    ? fullMessage.message
-    : {
-        documentWithCaptionMessage: {
-          message: {
-            ...fullMessage.message
-          }
-        }
-      };
+  // جميع أزرار Native Flow تُرسل ببنية تفاعلية مباشرة.
+  const wireMessage = fullMessage.message;
 
   const additionalNodes = [
     {
