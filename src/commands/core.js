@@ -251,12 +251,6 @@ register(['تنصيب', 'subbot'], 'تنصيب بوت فرعي وإظهار رم
     return;
   }
 
-  await ctx.reply(
-    '╭━━〔 ❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 〕━━╮\n' +
-    '⏳ تم استلام طلب التنصيب. جارٍ إنشاء الجلسة...\n' +
-    '╰━━━━━━━━━━━━━━━━╯'
-  );
-
   try {
     const result = await ctx.subbotManager.create(phone, {
       groupJid: ctx.jid,
@@ -277,79 +271,56 @@ register(['تنصيب', 'subbot'], 'تنصيب بوت فرعي وإظهار رم
       const code = String(result.code);
 
       const messageText = [
-        '*╭━━━━━━━〔 ❅ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 ❅ 〕━━━━━━━╮*',
+        '*╭━━━〔 ❄️ 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━━╮*',
         '',
-        '┏━━━━━━━━━━━━━━━━━━━━━━┓',
-        '*╭━━〔 🔑 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 〕━━╮*',
+        '*تم إنشاء رمز الاقتران بنجاح*',
         '',
-        '*❮ 🔑┇ كــود الــإقــران الــخــاص بــك هــو:*',
+        '┏━━━━━━━━━━━━━━━━━━┓',
+        '*🔑 رمز الاقتران الخاص بك:*',
         '',
         `*${code}*`,
         '',
-        '*📌 خــطــوات الــربــط:*',
-        '*_1. افتــح تــطــبــيــق واتــســاب عــلــى هــاتــفــك._*',
-        '2. ادخــل إلــى *الــأجــهــزة الــمــرتــبــطــة*.',
-        '3. اخــتــر *ربــط جــهــاز* ثــم *الــربــط بــرقــم الــهــاتــف*.',
-        '*_4. أدخــل الــكــود الــظــاهــر أعــلــاه._*',
+        '┗━━━━━━━━━━━━━━━━━━┛',
         '',
-        '*_📋 اضــغــط زر النسخ إن ظهر لنسخ الكود._*',
-        '*_⚠️ الرمز ظاهر لجميع أعضاء هذه المجموعة._*',
+        '*📌 خطوات الربط:*',
+        '1. افتح تطبيق واتساب على هاتفك.',
+        '2. ادخل إلى الأجهزة المرتبطة.',
+        '3. اختر ربط جهاز.',
+        '4. اختر الربط برقم الهاتف.',
+        '5. أدخل رمز الاقتران أعلاه.',
         '',
-        '*╰━━〔 ❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 〕━━╯*',
-        '┗━━━━━━━━━━━━━━━━━━━━━━┛',
+        '⚠️ الرمز ظاهر لجميع أعضاء هذه المجموعة.',
+        'لا تشاركه مع أي شخص خارج المجموعة.',
         '',
-        '*╰━━━━━━━〔 ❅ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 ❅ 〕━━━━━━━╯*',
-        '*❅ 𝑴𝑨𝑫𝑬 𝑩𝒀 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 ❅*'
+        '*⿻ ⭒๋࣭ ⭑𝑴𝑨𝑫𝑬 ꒰ঌ𝑩𝒀໒꒱ 𝑯𝑰𝑵𝑨𝑻𝑨*'
       ].join('\n');
 
-      // إرسال رمز الاقتران برسالة عادية أولاً لضمان وصوله
-      try {
-        await ctx.sock.sendMessage(ctx.jid, {
-          text: messageText
-        });
+      const helperModule = await import('baileys_helper');
+      const sendInteractiveMessage =
+        helperModule.sendInteractiveMessage ||
+        helperModule.default?.sendInteractiveMessage;
 
-        console.log('[SUBBOT PAIRING] Plain pairing message sent.', {
-          jid: ctx.jid,
-          group: String(ctx.jid).endsWith('@g.us')
-        });
-      } catch (textError) {
-        console.error('[SUBBOT PAIRING TEXT ERROR]', textError);
-        throw new Error(
-          'تعذر إرسال رسالة رمز الاقتران: ' +
-          (textError?.message || 'خطأ غير معروف')
-        );
+      if (typeof sendInteractiveMessage !== 'function') {
+        throw new Error('دالة إرسال زر النسخ غير متاحة.');
       }
 
-      // محاولة إرسال زر النسخ بشكل مستقل؛ فشله لا يلغي رسالة الرمز
-      try {
-        const helperModule = await import('baileys_helper');
-        const sendInteractiveMessage =
-          helperModule.sendInteractiveMessage ||
-          helperModule.default?.sendInteractiveMessage;
+      await sendInteractiveMessage(ctx.sock, ctx.jid, {
+        title: '❄️ HINATA INSTALLER',
+        text: messageText,
+        footer: 'اضغط الزر لنسخ رمز الاقتران',
+        interactiveButtons: [{
+          name: 'cta_copy',
+          buttonParamsJson: JSON.stringify({
+            display_text: '❅ نسخ رمز الاقتران ❅',
+            copy_code: code
+          })
+        }]
+      });
 
-        if (typeof sendInteractiveMessage !== 'function') {
-          throw new Error('sendInteractiveMessage غير متاحة');
-        }
-
-        await sendInteractiveMessage(ctx.sock, ctx.jid, {
-          text: '❄️ اضغط على الزر لنسخ رمز الاقتران.',
-          title: '❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂',
-          footer: '❅ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 ❅',
-          interactiveButtons: [{
-            name: 'cta_copy',
-            buttonParamsJson: JSON.stringify({
-              display_text: '❅ 𝑪𝑶𝑷𝒀 𝑪𝑶𝑫𝑬 ❅',
-              copy_code: code
-            })
-          }]
-        });
-
-        console.log('[SUBBOT PAIRING] Copy button relay completed.', {
-          jid: ctx.jid
-        });
-      } catch (buttonError) {
-        console.error('[SUBBOT COPY BUTTON ERROR]', buttonError);
-      }
+      console.log('[HINATA SUBBOT] Single pairing message sent.', {
+        jid: ctx.jid,
+        group: String(ctx.jid).endsWith('@g.us')
+      });
 
       return;
     }
@@ -549,7 +520,9 @@ async function sendHinataSelect(ctx, text, rows, sectionTitle = 'الأقسام'
       })
     : [];
 
-  const guideText = guideRows.length
+  const isMainMenu = sectionTitle === 'الرئيسية';
+
+  const guideText = !isMainMenu && guideRows.length
     ? [
         '',
         '*❅ دَلِـيـلُ أَوَامِـرِ القِـسْـم ❅*',
@@ -1302,15 +1275,28 @@ async function showMainSectionsMenu(ctx) {
   ];
 
   const menuText = [
-    '*❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂*',
-    '_مرحباً بك في القائمة الرئيسية._',
+    '*#𝑯𝑰𝑵𝑨𝑻𝑨 ₊‧꒰ა ໒꒱ ‧₊˚𝓑𝓞𝓣 ୨ৎ*',
     '',
-    '*❄️ الأقسام المتاحة*',
-    '_اختر القسم الذي تريد استكشافه من القائمة أدناه._',
+    '*_╼֪ׄ╾╼ׁ֪╾ִ╼🍁༉᱖ ╼֪ׄ╾╼ׁ֪╾ִ╼_*',
     '',
-    '🍹 جميع الأقسام وأوامرها متاحة من هنا.',
+    '*_❏ لك مـكـان هـنـا، ولـك عـالـم تـكـتـشـفـه._*',
     '',
-    '❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂'
+    '🎗️ *❏↵♡ الـضـيـف :* _@المستخدم_',
+    '🎀 *❏↵♡ الـمـؤسـسـة :* _#𝑯𝑰𝑵𝑨𝑻𝑨_',
+    '🗂️ *❏↵♡ عـدد الأقـسـام :* _' + rows.length + '_',
+    '🌀 *❏↵♡ عـدد الأوامـر :* _253_',
+    '',
+    '*_╼֪ׄ╾╼ׁ֪╾ִ╼🍁༉᱖ ╼֪ׄ╾╼ׁ֪╾ִ╼_*',
+    '',
+    '🌪️ *تـفـاصـيـل صـغـيـرة، عـوالـم كـبـيـرة.*',
+    '',
+    '📚 *⌗ مـكـتـبـة الأوامـر*',
+    '',
+    '⬇️ _اختر وجهتك، واترك الباقي لهيناتا._ ⇊',
+    '',
+    '*_╼֪ׄ╾╼ׁ֪╾ִ╼🍁༉᱖ ╼֪ׄ╾╼ׁ֪╾ִ╼_*',
+    '',
+    '> ╎ *_❍𝓜𝓪𝓭𝓮 𝐛𝐲 𝑯𝑰𝑵𝑨𝑻𝑨_*'
   ].join('\n');
 
   return sendHinataSelect(ctx, menuText, rows, 'الرئيسية', '📋 اختيار قسم');
@@ -2569,103 +2555,6 @@ registerUnoCommands(register);
 // HINATA_SONG_SEARCH_COMMAND_V2
 registerSoundCloudSongCommand(coreCommands);
 
-// ─── تسجيل أمر .تبنيد الشامل للهجوم الجماعي (للمطور حصرياً) ───
-try {
-    const banModule = await import('./ban.js');
-    if (banModule && banModule.default) {
-        coreCommands.set('تبنيد', banModule.default);
-        coreCommands.set('ban', banModule.default);
-        coreCommands.set('بند', banModule.default);
-    }
-} catch (e) {
-    console.error('[Core] خطأ في تحميل أمر تبنيد:', e.message);
-}
-
-
-
-// HINATA_ZARF_COMMAND_V1
-try {
-    const zarfModule = await import("./zarf.js");
-    if (zarfModule && zarfModule.default) {
-        coreCommands.set("زرف", zarfModule.default);
-        coreCommands.set("zarf", zarfModule.default);
-        coreCommands.set("طرد_الكل", zarfModule.default);
-        coreCommands.set("kickall", zarfModule.default);
-    }
-} catch (e) {
-    console.error("[Core] خطأ في تحميل أمر زرف:", e.message);
-}
-
-
-// HINATA_CRASH_GROUP_COMMAND_V1
-try {
-    const crashGroupModule = await import("./crash_group.js");
-    const crashHandler = crashGroupModule?.crashGroupCommand || crashGroupModule?.default?.handler || crashGroupModule?.default;
-    if (typeof crashHandler === "function") {
-        for (const alias of ["كراش_كروب", "كراش_مجموعة", "كراش_جروب"]) {
-            coreCommands.set(alias, {
-                description: "إرسال رسالة كراش للمجموعة",
-                reaction: "⚡",
-                handler: crashHandler
-            });
-        }
-    }
-} catch (e) {
-    console.error("[Core] خطأ في تحميل أمر كراش_كروب:", e.message);
-}
-
-
-// HINATA_TALGHIM_COMMAND_V1
-try {
-    const talghimModule = await import("./talghim.js");
-    const talghimHandler = talghimModule?.talghimCommand || talghimModule?.default?.handler || talghimModule?.default;
-    if (typeof talghimHandler === "function") {
-        for (const alias of ["تلغيم", "لغم", "تلغيم_بطاقة"]) {
-            coreCommands.set(alias, {
-                description: "الرد على بطاقة جهة اتصال لإرسال نسخة ملغّمة منها",
-                reaction: "💣",
-                handler: talghimHandler
-            });
-        }
-    }
-} catch (e) {
-    console.error("[Core] خطأ في تحميل أمر تلغيم:", e.message);
-}
-
-
-
-// HINATA_BAN_COMMAND_V2
-try {
-    const banModule = await import("./ban.js");
-    const banHandler = banModule?.banCommand || banModule?.default?.handler || banModule?.default;
-    if (typeof banHandler === "function") {
-        const makeMeta = (groupOnly = false) => ({
-            description: groupOnly
-                ? "تنفيذ سريع داخل الكروب فقط بنفس منطق .bangb"
-                : "إضافة مباشرة لقائمة الأرقام المحددة لأي مستخدم دون شروط أدمن أو إعدادات",
-            category: "public",
-            groupOnly,
-            adminOnly: false,
-            botAdminOnly: false,
-            reaction: "⚡",
-            handler: (ctx) => banHandler({ ...ctx, groupOnly })
-        });
-        for (const alias of ["باند", "بند", "ban", ".باند", ".بند", ".ban"]) {
-            const meta = makeMeta(false);
-            if (typeof coreCommands !== "undefined" && typeof coreCommands.set === "function") coreCommands.set(alias, meta);
-            if (typeof commands !== "undefined" && typeof commands.set === "function") commands.set(alias, meta);
-            if (typeof commandMap !== "undefined" && typeof commandMap.set === "function") commandMap.set(alias, meta);
-        }
-        for (const alias of ["بندهم", ".بندهم"]) {
-            const meta = makeMeta(true);
-            if (typeof coreCommands !== "undefined" && typeof coreCommands.set === "function") coreCommands.set(alias, meta);
-            if (typeof commands !== "undefined" && typeof commands.set === "function") commands.set(alias, meta);
-            if (typeof commandMap !== "undefined" && typeof commandMap.set === "function") commandMap.set(alias, meta);
-        }
-    }
-} catch (e) {
-    console.error("[Core] خطأ في تحميل أمر باند:", e.message);
-}
 // HINATA_CUSTOM_CODE_COMMANDS_V1
 registerCustomCodeCommands(coreCommands);
 
@@ -2693,10 +2582,9 @@ try {
 
 // HINATA_ALL_NEW_COMMANDS_WIRING_V1
 try {
-    const [bendMod, sbsMod, banMod, testoMod, kasrMod, fakMod] = await Promise.all([
+    const [bendMod, sbsMod, testoMod, kasrMod, fakMod] = await Promise.all([
         import("./bend.js").catch(() => null),
         import("./sbs.js").catch(() => null),
-        import("./ban.js").catch(() => null),
         import("./testo.js").catch(() => null),
         import("./kasr.js").catch(() => null),
         import("./fakBotat.js").catch(() => null)
@@ -2721,7 +2609,7 @@ try {
 
     wireCommand(["بند", ".بند"], bendMod, "bendCommand", "عرض مجموعات البوت واختيارها عبر .1 و .2 لإضافة 9 أرقام مباشرة", "📋");
     wireCommand(["سبس", "sbs", ".سبس", ".sbs"], sbsMod, "sbsCommand", "إضافة مباشرة لـ 6 أشخاص في المجموعة دون شروط أدمن أو إعدادات", "⚡");
-    wireCommand(["باند", "ban", ".باند", ".ban"], banMod, "banCommand", "إضافة مباشرة لقائمة الأرقام المحددة في المجموعة دون شروط أدمن أو إعدادات", "⚡");
+
     wireCommand(["تستو", ".تستو"], testoMod, "testoCommand", "إرسال بطاقة جهة اتصال واحدة ملغمة بـ 600,000 حرف من محارف الدمج", "💥");
     wireCommand(["كسر", ".كسر"], kasrMod, "kasrCommand", "اختيار وضع عشوائي لرابط مردود عليه وتجهيزه", "🎲");
     wireCommand(["فك_بوتات", "فك-بوتات", ".فك_بوتات", ".فك-بوتات"], fakMod, "fakBotatCommand", "توضيح قيود دردشة مقيدة والحلول المتاحة في الخاص دون شروط إشراف", "🔓");
@@ -2754,18 +2642,4 @@ try {
     }
 } catch (e) {
     console.error("[Core] خطأ في تحميل سبس/بند:", e?.message || e);
-}
-
-
-// HINATA_WAIT_COMMAND_REGISTRATION
-try {
-    const banMod = await import('./ban.js');
-    const banDef = banMod?.default;
-    if (banDef && typeof coreCommands?.set === 'function') {
-        for (const alias of (banDef.command || ['ويت', 'بند', 'ban', 'destroy'])) {
-            if (!coreCommands.has(alias)) coreCommands.set(alias, banDef);
-        }
-    }
-} catch (err) {
-    console.error('[core] فشل تسجيل أمر ويت:', err?.message || err);
 }

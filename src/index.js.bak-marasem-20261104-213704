@@ -1,0 +1,137 @@
+import 'dotenv/config';
+import fs from 'node:fs/promises';
+import readline from 'node:readline/promises';
+import process from 'node:process';
+import makeWASocket, { DisconnectReason, useMultiFileAuthState } from '@whiskeysockets/baileys';
+import pino from 'pino';
+import { config } from './config.js';
+import { createGroupSettingsStore } from './lib/group-settings.js';
+import { createSubbotManager } from './lib/subbots.js';
+import { createMemberManager } from './lib/member-management.js';
+import { createMemberExtras } from './lib/member-extras.js';
+import { handleIncomingMessage } from './command-router.js';
+import { installChannelAttribution } from './lib/channel-attribution.js';
+import { handleMarasemParticipantUpdate } from './lib/marasem.js';
+
+const logger = pino({ level: config.logLevel });
+const settingsStore = createGroupSettingsStore(config.databaseDir);
+const memberManager = createMemberManager(config.databaseDir, logger);
+const memberExtras = createMemberExtras(config.databaseDir, logger);
+const subbotManager = createSubbotManager(config, settingsStore, logger, memberManager, memberExtras);
+let subbotsRestored = false;
+let reconnecting = false;
+
+async function askPhoneNumber() {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await rl.question('أدخل رقم واتساب مع رمز الدولة، أرقام فقط ومن دون +: ');
+    return answer.replace(/\D/g, '');
+  } finally {
+    rl.close();
+  }
+}
+
+async function startBot() {
+  if (!subbotsRestored) {
+    await subbotManager.startExisting();
+    subbotsRestored = true;
+  }
+  await fs.mkdir(config.sessionDir, { recursive: true });
+  const { state, saveCreds } = await useMultiFileAuthState(config.sessionDir);
+
+  const sock = makeWASocket({
+    auth: state,
+    printQRInTerminal: false,
+    markOnlineOnConnect: false,
+    syncFullHistory: false,
+    logger: pino({ level: 'silent' })
+  });
+
+  installChannelAttribution(sock, logger);
+
+  sock.ev.on('creds.update', saveCreds);
+
+  sock.ev.on('group-participants.update', async update => {
+    try {
+      await memberManager.recordParticipantUpdate(update);
+      await memberExtras.recordParticipantUpdate(update);
+      await handleMarasemParticipantUpdate(sock, update, settingsStore, logger);
+    } catch (error) {
+      logger.warn({ err: error, group: update?.id }, 'Member update audit failed');
+    }
+  });
+
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
+    if (connection === 'connecting') logger.info('Connecting to WhatsApp...');
+    if (connection === 'open') {
+      logger.info('HINATA connected successfully.');
+      console.log('\n🌸 HINATA متصل بواتساب — يعمل في المجموعات فقط.');
+    }
+    if (connection === 'close' && !reconnecting) {
+      const statusCode = lastDisconnect?.error?.output?.statusCode;
+      if (statusCode === DisconnectReason.loggedOut) {
+        logger.error('WhatsApp session logged out. Remove the session only if you intentionally want to pair again.');
+        console.error('⛔ تم تسجيل خروج الجلسة. لا تحذف مجلد sessions إلا إذا أردت ربطًا جديدًا.');
+        return;
+      }
+      reconnecting = true;
+      logger.warn({ statusCode }, 'Connection closed; reconnecting in 3 seconds.');
+      setTimeout(async () => {
+        reconnecting = false;
+        try {
+          await startBot();
+        } catch (error) {
+          logger.error({ err: error }, 'Reconnect attempt failed');
+        }
+      }, 3000);
+    }
+  });
+
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    logger.info({
+      type,
+      count: Array.isArray(messages) ? messages.length : 0
+    }, '[DEBUG] messages.upsert received');
+
+    if (type !== 'notify' || !Array.isArray(messages)) return;
+
+    for (const message of messages) {
+      logger.info({
+        jid: message?.key?.remoteJid,
+        fromMe: Boolean(message?.key?.fromMe),
+        participant: message?.key?.participant || null,
+        participantAlt: message?.key?.participantAlt || null,
+        remoteJidAlt: message?.key?.remoteJidAlt || null,
+        hasMessage: Boolean(message?.message)
+      }, '[DEBUG] Incoming message');
+
+      try {
+        await handleIncomingMessage({ sock, message, config, settingsStore, subbotManager, memberManager, memberExtras, logger });
+      } catch (error) {
+        logger.error({ err: error }, 'Unhandled message handler error');
+      }
+    }
+  });
+
+  if (!state.creds.registered) {
+    const phoneNumber = await askPhoneNumber();
+    if (!/^\d{8,15}$/.test(phoneNumber)) {
+      throw new Error('رقم الهاتف غير صالح. استخدم رمز الدولة ثم الأرقام فقط، من 8 إلى 15 رقمًا.');
+    }
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    const code = await sock.requestPairingCode(phoneNumber);
+    console.log(`\n🔐 رمز ربط HINATA: ${code}\nافتح واتساب > الأجهزة المرتبطة > ربط جهاز > الربط برقم الهاتف.`);
+  }
+}
+
+process.on('unhandledRejection', (error) => logger.error({ err: error }, 'Unhandled promise rejection'));
+process.on('uncaughtException', (error) => {
+  logger.fatal({ err: error }, 'Uncaught exception');
+  process.exitCode = 1;
+});
+
+startBot().catch((error) => {
+  logger.fatal({ err: error }, 'HINATA failed to start');
+  console.error('❌ تعذر تشغيل HINATA:', error?.message || error);
+  process.exitCode = 1;
+});

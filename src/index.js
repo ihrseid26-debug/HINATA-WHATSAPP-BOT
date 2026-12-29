@@ -14,6 +14,7 @@ import { createMemberExtras } from './lib/member-extras.js';
 import { handleIncomingMessage } from './command-router.js';
 import { installChannelAttribution } from './lib/channel-attribution.js';
 import { handleMarasemParticipantUpdate } from './lib/marasem.js';
+import { handleHinataWelcome } from './lib/welcome-listener.js';
 import { handleDeviceJoinAudit } from './lib/group-device-audit.js';
 import { startAutonomousManager } from './lib/autonomous/manager.js';
 
@@ -97,6 +98,14 @@ async function startBot() {
         err: error,
         action: update?.action || 'unknown'
       }, 'Marasem participant update handler failed');
+    }
+  });
+
+  sock.ev.on('group-participants.update', async update => {
+    try {
+      await handleHinataWelcome(sock, update, logger);
+    } catch (error) {
+      logger.warn({ err: error }, 'Hinata welcome listener failed');
     }
   });
 

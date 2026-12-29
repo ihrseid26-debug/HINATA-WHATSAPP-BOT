@@ -1,0 +1,234 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { downloadMediaMessage } from '@whiskeysockets/baileys';
+import { getMessageContextInfo } from './text.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../..');
+const DB = path.join(ROOT, 'database', 'subbots', 'section-images.json');
+const MAX_SIZE = 8 * 1024 * 1024;
+
+const sections = [
+  { key: 'الرئيسية', aliases: ['الرئيسية', 'القائمة الرئيسية'] },
+  { key: 'الألعاب', aliases: ['الألعاب', 'عالم الألعاب', 'قسم الألعاب'] },
+  { key: 'الفعاليات', aliases: ['الفعاليات', 'قسم الفعاليات'] },
+  { key: 'العشوائيات', aliases: ['العشوائيات', 'قسم العشوائيات'] },
+  { key: 'الميديا', aliases: ['الميديا', 'قسم الميديا'] },
+  { key: 'الملصقات', aliases: ['الملصقات', 'استوديو الملصقات'] },
+  { key: 'الحماية', aliases: ['الحماية', 'قسم الحماية'] },
+  {
+    key: 'إدارة_المجموعة',
+    aliases: ['إدارة_المجموعة', 'إدارة المجموعة', 'إدارة HINATA']
+  },
+  { key: 'الأعضاء', aliases: ['الأعضاء', 'قسم الأعضاء'] },
+  { key: 'المعلومات', aliases: ['المعلومات', 'معلومات'] },
+  {
+    key: 'تحكم_البوت_الفرعي',
+    aliases: ['تحكم_البوت_الفرعي', 'تحكم البوت الفرعي', 'SUBBOT CONTROL']
+  },
+  { key: 'المراسم', aliases: ['المراسم', 'مراسم'] }
+];
+
+function normalize(value) {
+  return String(value || '')
+    .normalize('NFKC')
+    .replace(/[إأآٱ]/g, 'ا')
+    .replace(/[ًٌٍَُِّْـ]/g, '')
+    .replace(/[\s_\-ـ]/g, '')
+    .toLowerCase();
+}
+
+function unwrap(message) {
+  let current = message;
+
+  for (let i = 0; i < 8 && current; i++) {
+    const next =
+      current.ephemeralMessage?.message ||
+      current.viewOnceMessage?.message ||
+      current.viewOnceMessageV2?.message ||
+      current.documentWithCaptionMessage?.message;
+
+    if (!next) break;
+    current = next;
+  }
+
+  return current;
+}
+
+function getImage(message) {
+  return unwrap(message?.message || {})?.imageMessage || null;
+}
+
+async function readDB() {
+  try {
+    const value = JSON.parse(await fs.readFile(DB, 'utf8'));
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? value
+      : {};
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw error;
+  }
+}
+
+async function saveDB(data) {
+  await fs.mkdir(path.dirname(DB), { recursive: true });
+
+  const temporary = `${DB}.${process.pid}.tmp`;
+  await fs.writeFile(temporary, JSON.stringify(data), 'utf8');
+  await fs.rename(temporary, DB);
+}
+
+async function getImageBuffer(ctx) {
+  let source = ctx.message;
+
+  if (!getImage(source)) {
+    const info = getMessageContextInfo(ctx.message?.message);
+
+    if (!info?.quotedMessage) return null;
+
+    source = {
+      key: {
+        remoteJid: ctx.jid,
+        id: info.stanzaId,
+        participant: info.participant || undefined,
+        fromMe: false
+      },
+      message: info.quotedMessage
+    };
+  }
+
+  if (!getImage(source)) return null;
+
+  const downloaded = await downloadMediaMessage(
+    source,
+    'buffer',
+    {},
+    {}
+  );
+
+  const buffer = Buffer.from(downloaded);
+
+  if (!buffer.length) {
+    throw new Error('الصورة فارغة أو تعذر تنزيلها.');
+  }
+
+  if (buffer.length > MAX_SIZE) {
+    throw new Error('حجم الصورة أكبر من 8MB.');
+  }
+
+  return buffer;
+}
+
+function findSection(sectionTitle) {
+  const title = normalize(sectionTitle);
+  if (!title) return null;
+
+  return sections.find(section =>
+    section.aliases.some(alias => {
+      const candidate = normalize(alias);
+      return candidate && title.includes(candidate);
+    })
+  ) || null;
+}
+
+export function registerSubbotSectionImageCommands(commands) {
+  commands.set('تبسيط', {
+    description: 'إعداد صور الأقسام المخفية',
+    reaction: '🖼️',
+    handler: async ctx => {
+      if (!ctx.subbotSessionId) {
+        return ctx.reply('هذا الأمر متاح في البوتات الفرعية فقط.');
+      }
+
+      const list = sections
+        .map(section => `🖼️ رد على صورة بالأمر:\n.صورة_قسم_${section.key}`)
+        .join('\n\n');
+
+      return ctx.reply(
+        `╭━━〔 🖼️ HINATA IMAGES 〕━━╮\n\n` +
+        `${list}\n\n` +
+        '📌 أرسل صورة أو رد على صورة بالأمر المناسب.\n' +
+        '💾 الصور مشتركة بين جميع البوتات الفرعية.\n' +
+        '╰━━〔 🌸 HINATA 〕━━╯'
+      );
+    }
+  });
+
+  for (const section of sections) {
+    commands.set(`صورة_قسم_${section.key}`, {
+      description: 'تعيين صورة قسم البوتات الفرعية',
+      reaction: '🖼️',
+      handler: async ctx => {
+        if (!ctx.subbotSessionId) {
+          return ctx.reply('هذا الأمر متاح في البوتات الفرعية فقط.');
+        }
+
+        const buffer = await getImageBuffer(ctx);
+
+        if (!buffer) {
+          return ctx.reply('⚠️ أرسل صورة أو رد على صورة بهذا الأمر.');
+        }
+
+        const data = await readDB();
+        data[section.key] = buffer.toString('base64');
+        await saveDB(data);
+
+        return ctx.reply(
+          `✅ تم حفظ صورة قسم ${section.key} بنجاح.\n` +
+          '💾 حُفظت في قاعدة الصور المشتركة.'
+        );
+      }
+    });
+  }
+}
+
+
+export async function getSubbotSectionImage(ctx, sectionTitle) {
+  if (!ctx?.subbotSessionId) return null;
+
+  const title = normalize(sectionTitle);
+  if (!title) return null;
+
+  const section = sections.find(item =>
+    item.aliases.some(alias => {
+      const candidate = normalize(alias);
+      return candidate && title.includes(candidate);
+    })
+  );
+
+  if (!section) return null;
+
+  const data = await readDB();
+  const encoded = data[section.key];
+
+  if (typeof encoded !== 'string' || !encoded.length) {
+    return null;
+  }
+
+  const buffer = Buffer.from(encoded, 'base64');
+
+  if (!buffer.length || buffer.length > MAX_SIZE) {
+    throw new Error(`بيانات صورة قسم ${section.key} غير صالحة.`);
+  }
+
+  return buffer;
+}
+
+// توافق مع أي استدعاء قديم للدالة
+export async function sendSubbotSectionImage(ctx, sectionTitle) {
+  const buffer = await getSubbotSectionImage(ctx, sectionTitle);
+  if (!buffer) return { sent: false };
+
+  await ctx.sock.sendMessage(
+    ctx.jid,
+    {
+      image: buffer,
+      caption: `🌸 ${sectionTitle}\n🍁 𝑴𝒂𝒅𝒆 𝒃𝒚 𝑯𝑰𝑵𝑨𝑻𝑨 🍁`
+    },
+    { quoted: ctx.message }
+  );
+
+  return { sent: true };
+}

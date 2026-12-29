@@ -1,0 +1,150 @@
+
+===== src/commands/core.js:1018 =====
+1015:   return found.find(isValidProfileJid) || null;
+1016: }
+1017: 
+1018: async function resolveProfilePictureUrl(sock, jid) {
+1019:   if (typeof sock?.profilePictureUrl !== 'function') return null;
+1020: 
+1021:   const candidates = [jid];
+1022: 
+
+===== src/commands/core.js:1019 =====
+1016: }
+1017: 
+1018: async function resolveProfilePictureUrl(sock, jid) {
+1019:   if (typeof sock?.profilePictureUrl !== 'function') return null;
+1020: 
+1021:   const candidates = [jid];
+1022: 
+1023:   // عند توفر تحويل LID إلى رقم الهاتف، نجرب المعرفين.
+
+===== src/commands/core.js:1040 =====
+1037: 
+1038:   for (const candidate of candidates) {
+1039:     try {
+1040:       const url = await sock.profilePictureUrl(candidate, 'image');
+1041: 
+1042:       if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+1043:         return url;
+1044:       }
+
+===== src/commands/core.js:1073 =====
+1070:       return;
+1071:     }
+1072: 
+1073:     const pictureUrl = await resolveProfilePictureUrl(ctx.sock, target);
+1074: 
+1075:     if (!pictureUrl) {
+1076:       await ctx.reply(
+1077:         '❄️ لم أتمكن من العثور على صورة بروفايل متاحة لهذا الشخص.\\n' +
+
+===== src/commands/core.js:1109 =====
+1106: 
+1107:     try {
+1108:       const pictureUrl = isValidProfileJid(sender)
+1109:         ? await resolveProfilePictureUrl(ctx.sock, sender)
+1110:         : null;
+1111: 
+1112:       if (pictureUrl) {
+1113:         const baileys = await import('@whiskeysockets/baileys');
+
+===== src/lib/channel-attribution.js:34 =====
+31: }
+32: 
+33: async function getProfilePicture(sock, senderJid) {
+34:   if (!senderJid || typeof sock.profilePictureUrl !== 'function') {
+35:     return null;
+36:   }
+37: 
+38:   const now = Date.now();
+
+===== src/lib/channel-attribution.js:46 =====
+43:   }
+44: 
+45:   try {
+46:     const url = await sock.profilePictureUrl(senderJid, 'image');
+47: 
+48:     if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+49:       profileCache.set(senderJid, {
+50:         url,
+
+===== src/lib/channel-attribution.js:116 =====
+113:     ...oldReply,
+114:     title: '❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 ✅',
+115:     body: '❅ مَـعَـكَ دَائِـمًـا • 𝑴𝑨𝑫𝑬 𝑩𝒀 𝑨𝒍𝒗𝒂𝒓𝒊𝒂',
+116:     thumbnailUrl: oldReply.thumbnailUrl || profileUrl,
+117:     showAdAttribution: oldReply.showAdAttribution ?? true
+118:   };
+119: }
+120: 
+
+===== src/lib/channel-attribution.js:186 =====
+183: 
+184:     const contextInfo = { ...(clonedContent.contextInfo || {}) };
+185: 
+186:     // اختبار الرسائل دون بطاقة externalAdReply.
+187:     // بقية بيانات ContextInfo محفوظة كما هي.
+188:     delete contextInfo.externalAdReply;
+189: 
+190:     // اقتباس حالة تجريبية بدل اقتباس رسالة الأمر.
+
+===== src/lib/channel-attribution.js:188 =====
+185: 
+186:     // اختبار الرسائل دون بطاقة externalAdReply.
+187:     // بقية بيانات ContextInfo محفوظة كما هي.
+188:     delete contextInfo.externalAdReply;
+189: 
+190:     // اقتباس حالة تجريبية بدل اقتباس رسالة الأمر.
+191:     const sendOptions = {
+192:       ...options,
+
+===== src/lib/media-download.js:328 =====
+325:     text: caption,
+326:     title: '❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 • 𝑴𝑬𝑫𝑰𝑨',
+327:     footer: '❅ MADE BY ALVARIA',
+328:     imageUrl: info.thumbnail || null,
+329:     buttons: [
+330:       {
+331:         type: 'quick_reply',
+332:         text: '🎬 تحميل فيديو',
+
+===== src/lib/media-download.js:434 =====
+431:       title: video.title,
+432:       url: video.url,
+433:       webpage_url: video.url,
+434:       thumbnail: video.thumbnail,
+435:       uploader: video.author?.name,
+436:       duration: video.seconds
+437:     });
+438:   } catch (error) {
+
+===== src/lib/media-download.js:758 =====
+755:       text,
+756:       title: '❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 • 𝑴𝑼𝑺𝑰𝑪',
+757:       footer: '🎧 ALVARIA MUSIC',
+758:       imageUrl: video.thumbnail || null,
+759:       buttons: [{
+760:         type: 'quick_reply',
+761:         text: '🎧 تحميل الأغنية',
+762:         id: `.اغنيه_اختيار ${token} 0`
+
+===== src/lib/soundcloud-music.js:398 =====
+395:         '❃⋅━̊━̊━̊---━̊━̊━̊━̊❄️━̊━̊━̊━̊━̊━̊━̊⋅❃'
+396:       ].join('\n');
+397: 
+398:       const thumbnail = tracks.find(track => track.artwork_url)?.artwork_url || null;
+399: 
+400:       await sendHinataNativeButtons(ctx.sock, ctx.jid, {
+401:         text,
+402:         title: '〘 نـتـائـج بـحـث SoundCloud ۪ ۫۫ 〙',
+
+===== src/lib/soundcloud-music.js:404 =====
+401:         text,
+402:         title: '〘 نـتـائـج بـحـث SoundCloud ۪ ۫۫ 〙',
+403:         footer: '❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂',
+404:         imageUrl: thumbnail,
+405:         buttons: [{
+406:           type: 'single_select',
+407:           title: '🎵 عرض الأغاني',
+408:           sections: [{

@@ -6,67 +6,15 @@ const CHANNEL_INFO = Object.freeze({
   serverMessageId: 100
 });
 
-// Meta AI JID used for the clearly labelled demo quote.
+// HINATA signature used as the quote content.
 const DEMO_STATUS_AUTHOR = '867051314767696@bot';
 
 const DEMO_STATUS_TEXT =
-  '❄️ Meta AI · معاينة\n\n' +
-  '𝑴𝑨𝑫𝑬 𝑩𝒀 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 ❅';
+  '⿻ ⭒๋࣭ ⭑𝑴𝑨𝑫𝑬 ꒰ঌ𝑩𝒀໒꒱ 𝑯𝑰𝑵𝑨𝑻𝑨';
 
 let demoStatusSequence = 0;
 
 const installedSockets = new WeakSet();
-const profileCache = new Map();
-const PROFILE_CACHE_LIMIT = 500;
-
-function getQuotedSender(options = {}) {
-  const key = options?.quoted?.key;
-  if (!key) return null;
-
-  if (key.remoteJid?.endsWith('@g.us')) {
-    return key.participant || key.participantAlt || null;
-  }
-
-  return key.participant || key.remoteJid || null;
-}
-
-async function getProfilePicture(sock, senderJid) {
-  if (!senderJid || typeof sock.profilePictureUrl !== 'function') {
-    return null;
-  }
-
-  const now = Date.now();
-  const cached = profileCache.get(senderJid);
-
-  if (cached && cached.expiresAt > now) {
-    return cached.url;
-  }
-
-  try {
-    const url = await sock.profilePictureUrl(senderJid, 'image');
-
-    if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
-      profileCache.set(senderJid, {
-        url,
-        expiresAt: now + 30 * 60 * 1000
-      });
-
-      if (profileCache.size > PROFILE_CACHE_LIMIT) {
-        const firstKey = profileCache.keys().next().value;
-        if (firstKey) profileCache.delete(firstKey);
-      }
-
-      return url;
-    }
-  } catch {}
-
-  profileCache.set(senderJid, {
-    url: null,
-    expiresAt: now + 5 * 60 * 1000
-  });
-
-  return null;
-}
 
 function isSpecialMessage(content) {
   if (!content || typeof content !== 'object' || Array.isArray(content)) {
@@ -105,16 +53,6 @@ function createDemoStatusQuote() {
     message: {
       conversation: DEMO_STATUS_TEXT
     }
-  };
-}
-
-function createProfileCard(profileUrl, oldReply = {}) {
-  return {
-    ...oldReply,
-    title: '❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 ✅',
-    body: '❅ مَـعَـكَ دَائِـمًـا • 𝑴𝑨𝑫𝑬 𝑩𝒀 𝑨𝒍𝒗𝒂𝒓𝒊𝒂',
-    thumbnailUrl: oldReply.thumbnailUrl || profileUrl,
-    showAdAttribution: oldReply.showAdAttribution ?? true
   };
 }
 
@@ -163,15 +101,7 @@ export function installChannelAttribution(sock, logger = console) {
     const formatOutgoingText = value => {
       if (typeof value !== 'string' || !value.trim()) return value;
 
-      // رسائل ctx.reply منسقة مسبقًا؛ لا نكرر زخرفتها.
-      if (
-        value.includes('*❃⋅━̊━̊━̊---━̊━̊━̊━̊❄️━̊━̊━̊━̊━̊━̊━̊⋅❃*') ||
-        value.includes('╭━━━━━━━〔 ❅ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂 ❅ 〕━━━━━━━╮') ||
-        value.includes('ـ')
-      ) {
-        return value;
-      }
-
+      // تنسيق الإيموجيات والرسائل العادية والمزخرفة مسبقاً.
       return formatHinataReply(value);
     };
 
@@ -185,11 +115,10 @@ export function installChannelAttribution(sock, logger = console) {
 
     const contextInfo = { ...(clonedContent.contextInfo || {}) };
 
-    // اختبار الرسائل دون بطاقة externalAdReply.
-    // بقية بيانات ContextInfo محفوظة كما هي.
+    // إزالة بطاقة externalAdReply من جميع الرسائل المعالجة.
     delete contextInfo.externalAdReply;
 
-    // اقتباس حالة تجريبية بدل اقتباس رسالة الأمر.
+    // وضع توقيع HINATA وحده داخل الاقتباس.
     const sendOptions = {
       ...options,
       backgroundColor: '#650014',
@@ -231,6 +160,6 @@ export function installChannelAttribution(sock, logger = console) {
       demoStatusQuote: true,
       demoStatusAuthor: DEMO_STATUS_AUTHOR
     },
-    'ALVARIA demo status quote and channel attribution installed'
+    'HINATA signature quote and channel attribution installed'
   );
 }

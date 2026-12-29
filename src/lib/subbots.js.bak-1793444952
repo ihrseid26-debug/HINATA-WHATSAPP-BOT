@@ -1,0 +1,241 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import makeWASocket, {
+  DisconnectReason,
+  useMultiFileAuthState
+} from '@whiskeysockets/baileys';
+import pino from 'pino';
+import { handleIncomingMessage } from '../command-router.js';
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+function waitForConnectionStart(sock, timeoutMs = 12000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      sock.ev.off('connection.update', listener);
+      error ? reject(error) : resolve();
+    };
+
+    const listener = ({ connection, lastDisconnect }) => {
+      if (connection === 'connecting' || connection === 'open') {
+        finish();
+      } else if (connection === 'close') {
+        const reason =
+          lastDisconnect?.error?.message || 'Connection closed';
+        finish(new Error(reason));
+      }
+    };
+
+    const timer = setTimeout(() => {
+      finish(new Error('انتهت مهلة تجهيز اتصال واتساب.'));
+    }, timeoutMs);
+
+    sock.ev.on('connection.update', listener);
+  });
+}
+
+export function createSubbotManager(config, settingsStore, logger) {
+  const sessionsDir = path.join(config.rootDir, 'sessions', 'subbots');
+  const sessions = new Map();
+
+  async function startSession(phone, requestCode = false, force = false, notify = null) {
+    const existing = sessions.get(phone);
+
+    if (!force && existing) {
+      if (['connected', 'waiting', 'connecting', 'reconnecting'].includes(existing.status)) {
+        return {
+          status: existing.status,
+          already: true,
+          code: existing.code || null
+        };
+      }
+    }
+
+    const sessionDir = path.join(sessionsDir, phone);
+    await fs.mkdir(sessionDir, { recursive: true });
+
+    const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
+
+    const entry = {
+      phone,
+      status: 'connecting',
+      code: null,
+      socket: null,
+      reconnecting: false,
+      notify: notify || existing?.notify || null,
+      notifiedConnected: existing?.notifiedConnected || false,
+      generation: (existing?.generation || 0) + 1
+    };
+
+    sessions.set(phone, entry);
+
+    const sock = makeWASocket({
+      auth: state,
+      printQRInTerminal: false,
+      markOnlineOnConnect: false,
+      syncFullHistory: false,
+      logger: pino({ level: 'silent' })
+    });
+
+    entry.socket = sock;
+    sock.ev.on('creds.update', saveCreds);
+
+    sock.ev.on('messages.upsert', ({ messages, type }) => {
+      if (type !== 'notify' || !Array.isArray(messages)) return;
+
+      // لا ننتظر انتهاء الرسالة السابقة؛ كل رسالة تُعالج فور وصولها.
+      for (const message of messages) {
+        void handleIncomingMessage({
+          sock,
+          message,
+          config,
+          settingsStore,
+          subbotManager: manager,
+          logger
+        }).catch(error => {
+          logger.error({ err: error, phone }, 'Subbot message handler failed');
+        });
+      }
+    });
+
+    sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
+      if (connection === 'open') {
+        entry.status = 'connected';
+        entry.code = null;
+        entry.reconnecting = false;
+        console.log(`🌸 Subbot connected: ${phone}`);
+
+        if (entry.notify?.mainSock && entry.notify?.groupJid &&
+            !entry.notifiedConnected) {
+          entry.notifiedConnected = true;
+          void entry.notify.mainSock.sendMessage(entry.notify.groupJid, {
+            text:
+              '╭━━〔 🌸 HINATA SUBBOT 〕━━╮\n' +
+              '✅ تم ربط البوت الفرعي بنجاح!\n' +
+              `📱 الرقم: ${phone}\n` +
+              '🌸 أصبحت جلستك جاهزة الآن.\n' +
+              '╰━━━━━━━━━━━━━━━━╯'
+          }).catch(error => {
+            logger.warn({ err: error, phone }, 'Could not announce subbot connection');
+          });
+        }
+      }
+
+      if (connection === 'close' && !entry.reconnecting) {
+        const statusCode = lastDisconnect?.error?.output?.statusCode;
+
+        if (statusCode === DisconnectReason.loggedOut) {
+          entry.status = 'logged_out';
+          console.log(`⚠️ Subbot logged out: ${phone}`);
+          return;
+        }
+
+        entry.reconnecting = true;
+        entry.status = 'reconnecting';
+
+        setTimeout(async () => {
+          if (sessions.get(phone) !== entry) return;
+
+          try {
+            await startSession(phone, false, true, entry.notify);
+          } catch (error) {
+            entry.status = 'error';
+            logger.error({ err: error, phone }, 'Subbot reconnect failed');
+          }
+        }, 3000);
+      }
+    });
+
+    if (requestCode && !state.creds.registered) {
+      try {
+        // انتظر بدء اتصال WebSocket قبل طلب رمز الربط.
+        await waitForConnectionStart(sock);
+        await sleep(1500);
+
+        if (sessions.get(phone) !== entry) {
+          throw new Error('تم استبدال جلسة التنصيب.');
+        }
+
+        let code;
+
+        // محاولة ثانية عند حدوث انقطاع مؤقت.
+        try {
+          code = await sock.requestPairingCode(phone);
+        } catch (firstError) {
+          await sleep(1200);
+
+          if (sock.ws?.readyState === 3) {
+            throw firstError;
+          }
+
+          code = await sock.requestPairingCode(phone);
+        }
+
+        entry.code = code;
+        entry.status = 'waiting';
+
+        console.log(`\n🔐 رمز ربط البوت الفرعي للرقم ${phone}: ${code}\n`);
+        console.log('افتح واتساب > الأجهزة المرتبطة > ربط جهاز > الربط برقم الهاتف.');
+
+        return { status: 'waiting', code, phone };
+      } catch (error) {
+        entry.status = 'error';
+        logger.error({ err: error, phone }, 'Subbot pairing code request failed');
+        throw new Error(
+          `تعذر إنشاء رمز الربط: ${error?.message || 'خطأ اتصال'}`
+        );
+      }
+    }
+
+    if (state.creds.registered) {
+      entry.status = 'connecting';
+      return { status: 'connecting', phone };
+    }
+
+    return { status: 'not_registered', phone };
+  }
+
+  async function create(phone, notify = null) {
+    if (!/^\d{8,15}$/.test(phone)) {
+      throw new Error('رقم الهاتف غير صالح.');
+    }
+
+    return startSession(phone, true, false, notify);
+  }
+
+  async function startExisting() {
+    await fs.mkdir(sessionsDir, { recursive: true });
+
+    const entries = await fs.readdir(sessionsDir, { withFileTypes: true });
+
+    for (const item of entries) {
+      if (!item.isDirectory() || !/^\d{8,15}$/.test(item.name)) continue;
+
+      try {
+        const sessionDir = path.join(sessionsDir, item.name);
+        const { state } = await useMultiFileAuthState(sessionDir);
+
+        if (state.creds.registered) {
+          await startSession(item.name, false);
+        }
+      } catch (error) {
+        logger.error(
+          { err: error, phone: item.name },
+          'Could not restore subbot'
+        );
+      }
+    }
+  }
+
+  function getStatus(phone) {
+    return sessions.get(phone)?.status || 'not_found';
+  }
+
+  const manager = { create, startExisting, getStatus };
+  return manager;
+}

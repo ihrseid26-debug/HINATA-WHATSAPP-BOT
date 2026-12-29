@@ -202,16 +202,13 @@ export function getMessageContextInfo(rawMessage = {}) {
 // ═══════════════ ❅ HINATA • WHATSAPP PREMIUM STYLE ═══════════════
 
 const HINATA_SEPARATOR =
-  '*❃⋅━̊━̊━̊---━̊━̊━̊━̊❄️━̊━̊━̊━̊━̊━̊━̊⋅❃*';
+  '*_╼֪ׄ╾╼ׁ֪╾ִ╼🍁༉᱖ ╼֪ׄ╾╼ׁ֪╾ִ╼_*';
 
-const HINATA_STYLE = Object.freeze({
-  top: HINATA_SEPARATOR,
-  innerTop: '┏━━━━━━━━━━━━━━━━━━━━━━┓',
-  innerBottom: '┗━━━━━━━━━━━━━━━━━━━━━━┛',
-  bottom: HINATA_SEPARATOR,
-  signature: '`❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂`',
-  separator: '┊ ─────── ❃ ─────── ┊'
-});
+const HINATA_SIGNATURE =
+  '> ╎ *_❍𝓜𝓪𝓭𝓮 𝐛𝐲 𝑯𝑰𝑵𝑨𝑻𝑨_*';
+
+const LEGACY_HINATA_SEPARATOR =
+  '*❃⋅━̊━̊━̊---━̊━̊━̊━̊❄️━̊━̊━̊━̊━̊━̊━̊⋅❃*';
 
 function stretchArabicWord(word) {
   const letters = [...word];
@@ -303,41 +300,175 @@ function styleArabicLines(value) {
   }).join('\n');
 }
 
-export function formatHinataReply(value, options = {}) {
-  const raw = String(value ?? '').trim();
 
+// ═══════════════ HINATA COMPACT STYLE ═══════════════
+
+function stretchCompactArabic(value) {
+  const protectedParts = [];
+
+  const safe = String(value ?? '').replace(
+    /https?:\/\/[^\s]+|www\.[^\s]+|`[^`]*`/gu,
+    match => {
+      const key = `HINATACOMPACT${protectedParts.length}X`;
+      protectedParts.push(match);
+      return key;
+    }
+  );
+
+  let result = safe.replace(
+    /[\u0621-\u064A\u067E\u0686\u06AF]+/gu,
+    word => stretchArabicWord(word)
+  );
+
+  return result.replace(
+    /HINATACOMPACT(\d+)X/g,
+    (_, index) => protectedParts[Number(index)] ?? ''
+  );
+}
+
+export function formatHinataCompact(value) {
+  const raw = String(value ?? '').trim();
   if (!raw) return '';
 
-  // القوائم والأقسام تحتفظ بتصميمها الأصلي.
-  if (options.menu === true) return raw;
+  if (raw.includes('❮❏↵')) return raw;
 
-  // منع تكرار الفاصل الرسمي.
-  if (raw.includes(HINATA_SEPARATOR)) return raw;
+  const lines = raw.split('\n').map(line => line.trim()).filter(Boolean);
+  if (!lines.length) return '';
 
-  const decorated = decorateArabicSafely(
-    decorateLatinSafely(raw)
-  ).trim();
-
-  const body = styleArabicLines(decorated);
-
-  const hasOwnLayout =
-    /(?:^|\n)\s*(?:╭|┏|╔|╰|┗|╚).*(?:〔|━|─|═)/u.test(raw) &&
-    /(?:^|\n)\s*(?:╰|┗|╚)/u.test(raw);
-
-  if (hasOwnLayout) return body;
+  const body = lines.map((line, index) => {
+    const prefix = index === 0 ? '.*_❮❏↵' : '*_.❮❏↵';
+    const decoratedLine = stretchCompactArabic(line);
+    return `${prefix}${decoratedLine}┇ ❯_*`;
+  });
 
   return [
-    HINATA_STYLE.top,
+    ...body,
     '',
-    HINATA_STYLE.innerTop,
-    ...body.split('\n'),
-    HINATA_STYLE.innerBottom,
-    '',
-    HINATA_STYLE.bottom,
-    '',
-    HINATA_STYLE.signature
+    HINATA_SIGNATURE
   ].join('\n');
 }
 
+function shouldUseCompactStyle(value, options = {}) {
+  if (options.menu === true) return false;
+
+  const raw = String(value ?? '').trim();
+  if (!raw || raw.length > 360) return false;
+  if (raw.includes('```') || raw.includes(HINATA_SEPARATOR)) return false;
+  if (raw.includes('❮❏↵')) return false;
+
+  const lines = raw.split('\n').map(line => line.trim()).filter(Boolean);
+
+  if (lines.length > 4) return false;
+  if (lines.some(line => line.length > 180)) return false;
+
+  // القوائم والنقاط تبقى بالتنسيق الكبير.
+  if (lines.some(line => /^(?:[•*-]\s+|\d+[.)]\s+)/u.test(line))) {
+    return false;
+  }
+
+  return true;
+}
+
+// ═══════════════ END COMPACT STYLE ═══════════════
+
+
+const HINATA_EMOJI_PATTERN =
+  /(?:\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?(?:\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?(?:\p{Emoji_Modifier})?)*)/gu;
+
+function decorateEmojiText(value) {
+  let insideCodeBlock = false;
+
+  return String(value ?? '').split('\n').map(line => {
+    if (/^\s*```/u.test(line)) {
+      insideCodeBlock = !insideCodeBlock;
+      return line;
+    }
+
+    if (insideCodeBlock) return line;
+
+    return line.replace(
+      HINATA_EMOJI_PATTERN,
+      (emoji, offset, original) => {
+        const before = original.slice(0, offset);
+        const after = original.slice(offset + emoji.length);
+
+        if (before.endsWith('˼‏') && after.startsWith('˹')) {
+          return emoji;
+        }
+
+        return `˼‏${emoji}˹`;
+      }
+    );
+  }).join('\n');
+}
+
+export function formatHinataReply(value, options = {}) {
+  const raw = decorateEmojiText(String(value ?? '').trim());
+
+  if (!raw) return '';
+
+  // منع إعادة تنسيق الرسائل القصيرة أو الكبيرة المنسقة مسبقاً.
+  if (raw.includes(HINATA_SEPARATOR) || raw.includes('❮❏↵')) return raw;
+
+  // الرسائل القصيرة تحصل على قالب مستقل، والقوائم تبقى كبيرة.
+  if (shouldUseCompactStyle(raw, options)) {
+    return formatHinataCompact(raw);
+  }
+
+  // تنظيف آثار الإطار والتوقيع القديمين فقط.
+  const cleanedLines = raw.split('\n').filter(line => {
+    const current = line.trim();
+
+    if (!current) return true;
+
+    if (
+      current === LEGACY_HINATA_SEPARATOR ||
+      current === '┏━━━━━━━━━━━━━━━━━━━━━━┓' ||
+      current === '┗━━━━━━━━━━━━━━━━━━━━━━┛' ||
+      current === '`❄️ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂`' ||
+      current.startsWith('╭━━━━━━━〔 ❅ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂') ||
+      current.startsWith('╰━━━━━━━〔 ❅ 𝑨𝒍𝒗𝒂𝒓𝒊𝒂')
+    ) {
+      return false;
+    }
+
+    return true;
+  });
+
+  // إزالة علامة الزخرفة العربية القديمة من بداية السطر.
+  let inCodeBlock = false;
+
+  const body = cleanedLines.map(line => {
+    const trimmed = line.trim();
+
+    if (trimmed.startsWith('```')) {
+      inCodeBlock = !inCodeBlock;
+      return line;
+    }
+
+    if (!trimmed || inCodeBlock) return line;
+
+    const cleanLine = line.replace(/^(\s*)❃\s?/u, '$1');
+    if (/^\s*❏↵/u.test(cleanLine)) return cleanLine;
+
+    // تنسيق النقاط مع الحفاظ على نصها.
+    const bullet = cleanLine.match(/^(\s*[•*-]\s*)(.*)$/u);
+    if (bullet) {
+      return `${bullet[1]}❏↵${bullet[2]}`;
+    }
+
+    return `❏↵${cleanLine}`;
+  }).join('\n').trim();
+
+  return [
+    HINATA_SEPARATOR,
+    '',
+    body,
+    '',
+    HINATA_SEPARATOR,
+    '',
+    HINATA_SIGNATURE
+  ].join('\n');
+}
 
 // ═══════════════ ❅ END HINATA STYLE ═══════════════

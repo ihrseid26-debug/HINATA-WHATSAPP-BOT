@@ -1,0 +1,1534 @@
+import { registerMediaDownloadCommands, registerSongSearchCommand } from '../lib/media-download.js';
+import { registerCityRacingCommands } from '../lib/city-racing.js';
+import { registerMarasemCommands } from '../lib/marasem.js';
+import { registerEventsCommands } from '../lib/events.js';
+import { decorateText, formatHinataReply } from '../lib/text.js';
+import { registerMemberCommands } from '../lib/member-management.js';
+import { registerMemberExtrasCommands } from '../lib/member-extras.js';
+import { registerGroupManagementCommands } from '../lib/group-management.js';
+import { registerStickerCommands } from '../lib/stickers.js';
+import { registerYoutubeEditCommands } from '../lib/youtube-edits.js';
+import { registerPinterestImageCommands } from '../lib/pinterest-images.js';
+import yts from 'yt-search';
+import { registerRandomEventsCommands } from '../lib/random-events.js';
+import { registerSubbotSectionImageCommands } from '../lib/subbot-section-images.js';
+
+export const coreCommands = new Map();
+
+registerMediaDownloadCommands(coreCommands);
+
+
+registerMemberCommands(coreCommands);
+registerMemberExtrasCommands(coreCommands);
+registerGroupManagementCommands(coreCommands);
+registerMarasemCommands(coreCommands);
+registerEventsCommands(coreCommands);
+registerStickerCommands(coreCommands);
+registerYoutubeEditCommands(coreCommands);
+registerPinterestImageCommands(coreCommands);
+registerRandomEventsCommands(coreCommands); // HINATA_RANDOM_EVENTS_REGISTERED_V1
+registerSubbotSectionImageCommands(coreCommands);
+
+
+function register(names, description, handler, reaction = '✅') {
+  for (const name of names) {
+    coreCommands.set(name, { description, handler, reaction });
+  }
+}
+
+
+// بحث وإرسال أغاني HINATA MEDIA V3
+register(
+  ['اغنيه', 'أغنية', 'اغنية'],
+  'البحث عن أغنية وإرسال التسجيل الصوتي المتاح',
+  async ctx => {
+    const fs = await import('node:fs/promises');
+    const path = await import('node:path');
+    const os = await import('node:os');
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+
+    const run = promisify(execFile);
+    const query = String(ctx.text || '').trim();
+
+    if (!query) {
+      await ctx.reply(
+        '╭━━━━〔 🍁 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━━━╮\n' +
+        '🎵 أرسل اسم الأغنية أو الفنان.\n\n' +
+        'مثال:\n.اغنيه Naruto Blue Bird\n' +
+        '╰━━━━〔 🌸 MADE BY HINATA 〕━━━━╯'
+      );
+      return;
+    }
+
+    if (query.length > 150) {
+      await ctx.reply('⚠️ عبارة البحث طويلة جدًا.');
+      return;
+    }
+
+    let temporaryFile = '';
+
+    try {
+      await ctx.reply('⏳ جارٍ البحث عن الأغنية...');
+
+      const result = await yts(query);
+      const video = result?.videos?.[0];
+
+      if (!video) {
+        await ctx.reply('❌ لم أجد نتيجة مناسبة.');
+        return;
+      }
+
+      const videoId = String(video.videoId || '')
+        .replace(/[^a-zA-Z0-9_-]/g, '');
+
+      if (!videoId) {
+        await ctx.reply('❌ معرّف نتيجة البحث غير صالح.');
+        return;
+      }
+
+      const title = String(video.title || 'بدون عنوان').slice(0, 160);
+      const author = String(
+        video.author?.name || 'غير معروف'
+      ).slice(0, 80);
+
+      const views = new Intl.NumberFormat('en-US')
+        .format(Number(video.views || 0));
+
+      const duration =
+        video.timestamp ||
+        video.duration?.timestamp ||
+        'غير معروف';
+
+      const caption = [
+        '╭━━━━━━〔 🍁 𝑯𝑰𝑵𝑨𝑻𝑨 🍁 〕━━━━━━╮',
+        '',
+        '🎵 *نَـتِـيـجَـةُ الـبَـحْـثِ الـمُـوسِـيـقِـي*',
+        '',
+        '🎼 *اسم الأغنية:* ' + title,
+        '🎤 *صاحب القناة:* ' + author,
+        '👁️ *المشاهدات:* ' + views,
+        '⏱️ *المدة:* ' + duration,
+        '',
+        '╰━━━━━━〔 🌸 MADE BY HINATA 〕━━━━━━╯'
+      ].join('\n');
+
+      if (video.thumbnail) {
+        await ctx.reply(caption, {
+          image: { url: video.thumbnail }
+        });
+      } else {
+        await ctx.reply(caption);
+      }
+
+      const audioDirectory = path.resolve(
+        process.cwd(),
+        'media',
+        'licensed-audio'
+      );
+
+      const inputFile = path.resolve(
+        audioDirectory,
+        videoId + '.mp3'
+      );
+
+      if (!inputFile.startsWith(audioDirectory + path.sep)) {
+        await ctx.reply('⚠️ مسار الملف غير صالح.');
+        return;
+      }
+
+      let stat;
+
+      try {
+        stat = await fs.stat(inputFile);
+      } catch {
+        await ctx.reply(
+          '🎧 لم يتوفر التسجيل الصوتي لهذه النتيجة حاليًا.'
+        );
+        return;
+      }
+
+      if (!stat.isFile() || stat.size === 0 ||
+          stat.size > 50 * 1024 * 1024) {
+        await ctx.reply('⚠️ ملف الصوت غير صالح أو حجمه كبير.');
+        return;
+      }
+
+      temporaryFile = path.join(
+        os.tmpdir(),
+        'hinata-' + videoId + '-' + Date.now() + '.ogg'
+      );
+
+      await ctx.reply('🎧 تم العثور على التسجيل، جارٍ تجهيز الرسالة الصوتية...');
+
+      await run('ffmpeg', [
+        '-y',
+        '-i', inputFile,
+        '-vn',
+        '-c:a', 'libopus',
+        '-b:a', '48k',
+        '-vbr', 'on',
+        '-application', 'voip',
+        '-ac', '1',
+        '-ar', '48000',
+        temporaryFile
+      ], { timeout: 120000, maxBuffer: 1024 * 1024 });
+
+      const outputStat = await fs.stat(temporaryFile);
+
+      if (!outputStat.isFile() ||
+          outputStat.size === 0 ||
+          outputStat.size > 15 * 1024 * 1024) {
+        throw new Error('Invalid converted audio size');
+      }
+
+      const audioBuffer = await fs.readFile(temporaryFile);
+
+      await ctx.sock.sendMessage(
+        ctx.jid,
+        {
+          audio: audioBuffer,
+          mimetype: 'audio/ogg; codecs=opus',
+          ptt: true
+        },
+        { quoted: ctx.message }
+      );
+
+    } catch (error) {
+      console.error('[HINATA MUSIC]', error);
+
+      await ctx.reply(
+        '❌ حدث خطأ أثناء تجهيز التسجيل الصوتي.\n' +
+        'تحقق من FFmpeg وملف الأغنية.'
+      );
+
+    } finally {
+      if (temporaryFile) {
+        await fs.unlink(temporaryFile).catch(() => {});
+      }
+    }
+  },
+  '🎵'
+);
+register(['تنصيب', 'subbot'], 'تنصيب بوت فرعي وإظهار رمز الربط في المجموعة', async (ctx) => {
+  if (!ctx.jid.endsWith('@g.us')) {
+    await ctx.reply('⛔ ابدأ التنصيب من داخل مجموعة.');
+    return;
+  }
+
+  if (!ctx.subbotManager) {
+    await ctx.reply('❌ مدير البوتات الفرعية غير جاهز.');
+    return;
+  }
+
+  const participantIds = [
+    ctx.senderJid,
+    ctx.senderAltJid,
+    ctx.message?.key?.participant,
+    ctx.message?.key?.participantAlt,
+    ctx.message?.participant,
+    ctx.message?.participantAlt
+  ].filter(value => typeof value === 'string' && value.includes('@'));
+
+  const extractPhoneJid = value => {
+    if (typeof value !== 'string') return '';
+    if (!value.endsWith('@s.whatsapp.net') && !value.endsWith('@c.us')) return '';
+    const digits = value.split('@')[0].split(':')[0].replace(/\D/g, '');
+    return /^\d{8,15}$/.test(digits) ? digits : '';
+  };
+
+  let phone = '';
+  for (const candidate of participantIds) {
+    phone = extractPhoneJid(candidate);
+    if (phone) break;
+  }
+
+  if (!phone) {
+    try {
+      const metadata = await ctx.sock.groupMetadata(ctx.jid);
+      const member = metadata.participants?.find(item => {
+        const ids = [item.id, item.lid, item.jid, item.phoneNumber]
+          .filter(Boolean).map(String);
+        return ids.some(id => participantIds.includes(id));
+      });
+
+      phone = extractPhoneJid(member?.phoneNumber) ||
+              extractPhoneJid(member?.jid) ||
+              extractPhoneJid(member?.id);
+
+      if (!phone && ctx.sock.signalRepository?.lidMapping?.getPNForLID) {
+        for (const lid of participantIds.filter(id => id.endsWith('@lid'))) {
+          try {
+            phone = extractPhoneJid(
+              await ctx.sock.signalRepository.lidMapping.getPNForLID(lid)
+            );
+            if (phone) break;
+          } catch {}
+        }
+      }
+    } catch (error) {
+      console.warn('[HINATA SUBBOT] Phone lookup failed:', error?.message || error);
+    }
+  }
+
+  if (!phone) {
+    await ctx.reply(
+      '⚠️ تعذر استخراج رقم هاتفك من بيانات المجموعة.\n' +
+      'لم يتم إنشاء جلسة فرعية.'
+    );
+    return;
+  }
+
+  await ctx.reply(
+    '╭━━〔 🌸 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━╮\n' +
+    '⏳ تم استلام طلب التنصيب. جارٍ إنشاء الجلسة...\n' +
+    '╰━━━━━━━━━━━━━━━━╯'
+  );
+
+  try {
+    const result = await ctx.subbotManager.create(phone, {
+      groupJid: ctx.jid,
+      mainSock: ctx.sock,
+      // مالك البوت الفرعي هو الشخص الذي نفّذ أمر التنصيب.
+      ownerJid: `${phone}@s.whatsapp.net`,
+      ownerAltJid: participantIds.find(
+        value => value.endsWith('@lid')
+      ) || ctx.senderAltJid || null
+    });
+
+    if (result.already && result.status === 'connected') {
+      await ctx.reply('✅ لديك بوت فرعي متصل بالفعل.');
+      return;
+    }
+
+    if (result.code) {
+      const code = String(result.code);
+
+      const helperModule = await import('zqbaileys_helper');
+      const sendInteractiveMessage =
+        helperModule.sendInteractiveMessage ||
+        helperModule.default?.sendInteractiveMessage;
+
+      if (typeof sendInteractiveMessage !== 'function') {
+        throw new Error('دالة sendInteractiveMessage غير متاحة في zqbaileys_helper');
+      }
+
+      await sendInteractiveMessage(ctx.sock, ctx.jid, {
+        text: [
+          '*╭━━━━━━━〔 🍁 𝑯𝑰𝑵𝑨𝑻𝑨 🍁 〕━━━━━━━╮*',
+          '',
+          '┏━━━━━━━━━━━━━━━━━━━━━━┓',
+          '*╭━━〔 🔑 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━╮*',
+          '',
+          '*❮ 🔑┇ كــود الــإقــران الــخــاص بــك هــو:*',
+          '',
+          `*${code}*`,
+          '',
+          '*📌 خــطــوات الــربــط:*',
+          '*_1. افــتــح تــطــبــيــق واتــســاب عــلــى هــاتــفــك._*',
+          '2. ادخــل إلــى *الــأجــهــزة الــمــرتــبــطــة*.',
+          '3. اخــتــر *ربــط جــهــاز* ثــم *الــربــط بــرقــم الــهــاتــف*.',
+          '*_4. أدخــل الــكــود الــظــاهــر أعــلــاه._*',
+          '',
+          '*_📋 اضــغــط الــزر أدنــاه لــنــســخ الــكــود._*',
+          '*_⚠️ الــرمــز ظــاهــر لــجــمــيــع أعــضــاء هــذه الــمــجــمــوعــة._*',
+          '',
+          '*╰━━〔 🌸 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━╯*',
+          '┗━━━━━━━━━━━━━━━━━━━━━━┛',
+          '',
+          '*╰━━━━━━━〔 🍁 𝑯𝑰𝑵𝑨𝑻𝑨 🍁 〕━━━━━━━╯*',
+          '*🍁 𝑴𝑨𝑫𝑬 𝑩𝒀 𝑯𝑰𝑵𝑨𝑻𝑨 🍁*'
+        ].join('\n'),
+        interactiveButtons: [{
+          name: 'cta_copy',
+          buttonParamsJson: JSON.stringify({
+            display_text: '𝑪𝒐𝒑𝒚 𝑪𝒐𝒅𝒆',
+            copy_code: code
+          })
+        }]
+      });
+      return;
+    }
+
+    await ctx.reply('⏳ حالة الجلسة الحالية: ' + result.status);
+  } catch (error) {
+    console.error('[HINATA SUBBOT INSTALL]', error);
+    await ctx.reply('❌ فشل التنصيب: ' + (error?.message || 'خطأ غير معروف'));
+  }
+}, '🚀');
+
+register(['حالة_التنصيب', 'substatus'], 'عرض حالة الجلسة الفرعية', async (ctx) => {
+  const participant = ctx.senderJid || '';
+
+  if (!participant.endsWith('@s.whatsapp.net')) {
+    await ctx.reply('⚠️ تعذر تحديد رقمك.');
+    return;
+  }
+
+  const phone = participant.split('@')[0].split(':')[0];
+  const status = ctx.subbotManager.getStatus(phone);
+
+  const labels = {
+    connected: '🟢 متصل',
+    waiting: '🟡 ينتظر إكمال الربط',
+    connecting: '🟡 جاري الاتصال',
+    reconnecting: '🟠 إعادة الاتصال',
+    logged_out: '🔴 تم تسجيل الخروج',
+    error: '🔴 حدث خطأ',
+    not_found: '⚪ لا توجد جلسة نشطة'
+  };
+  await ctx.reply(`🌸 HINATA SUBBOT\n📱 ${phone}\nالحالة: ${labels[status] || status}`);
+}, '📊');
+
+// ======================================================
+// HINATA GROUP CONTROL & PROTECTION COMMANDS
+// ======================================================
+
+const protectionCommands = [
+  { key: 'antiLinks', names: ['قفل_الروابط', 'تفعيل_الروابط'], label: 'مضاد الروابط' },
+  { key: 'antiContacts', names: ['قفل_جهات_الاتصال', 'تفعيل_جهات_الاتصال'], label: 'مضاد جهات الاتصال' },
+  { key: 'antiNumbers', names: ['قفل_الأرقام', 'تفعيل_الأرقام'], label: 'مضاد الأرقام' },
+  { key: 'antiSpam', names: ['قفل_التكرار', 'تفعيل_التكرار'], label: 'مضاد التكرار' },
+  { key: 'antiMentions', names: ['قفل_المنشن', 'تفعيل_المنشن'], label: 'مضاد المنشن' },
+  { key: 'antiForwarded', names: ['قفل_المعاد_توجيهها', 'تفعيل_المعاد_توجيهها'], label: 'مضاد إعادة التوجيه' },
+  { key: 'antiMedia', names: ['قفل_الوسائط', 'تفعيل_الوسائط'], label: 'مضاد الوسائط' },
+  { key: 'antiStickers', names: ['قفل_الملصقات', 'تفعيل_الملصقات'], label: 'مضاد الملصقات' },
+  { key: 'antiBots', names: [], label: 'مضاد البوتات', supported: false },
+];
+
+for (const feature of protectionCommands) {
+  if (feature.supported === false) continue;
+
+  register(feature.names, `تفعيل ${feature.label}`, async (ctx) => {
+    if (!ctx.jid.endsWith('@g.us')) {
+      await ctx.reply('⛔ هذا الأمر يعمل داخل المجموعات فقط.');
+      return;
+    }
+
+    if (!ctx.isAdmin) {
+      await ctx.reply('🔒 تفعيل وإيقاف الحماية للمشرفين فقط.');
+      return;
+    }
+
+    const enabled = feature.names[0] === ctx.command;
+
+    await ctx.settingsStore.setProtection(
+      ctx.jid,
+      feature.key,
+      enabled
+    );
+
+    await ctx.reply(
+      `${enabled ? '🟢 تم تفعيل' : '🔴 تم إيقاف'} ${feature.label}.\n` +
+      '💾 تم حفظ الإعداد للمجموعة.'
+    );
+  }, '🛡️');
+}
+
+register(['قفل'], 'منع الأعضاء من إرسال الرسائل', async (ctx) => {
+  if (!ctx.jid.endsWith('@g.us')) {
+    await ctx.reply('⛔ هذا الأمر للمجموعات فقط.');
+    return;
+  }
+
+  if (!ctx.isAdmin) {
+    await ctx.reply('🔒 هذا الأمر للمشرفين فقط.');
+    return;
+  }
+
+  const metadata = await ctx.sock.groupMetadata(ctx.jid);
+  const botIds = [
+    ctx.sock.user?.id,
+    ctx.sock.user?.lid
+  ].filter(Boolean).map(value => String(value).replace(/:\d+@/, '@'));
+
+  const botParticipant = metadata.participants?.find(item => {
+    const ids = [item.id, item.lid, item.jid, item.phoneNumber]
+      .filter(Boolean)
+      .map(value => String(value).replace(/:\d+@/, '@'));
+
+    return ids.some(id => botIds.includes(id));
+  });
+
+  if (!['admin', 'superadmin'].includes(botParticipant?.admin)) {
+    await ctx.reply('⚠️ يجب أن يكون HINATA مشرفًا حتى يقفل المجموعة.');
+    return;
+  }
+
+  await ctx.sock.groupSettingUpdate(ctx.jid, 'announcement');
+  await ctx.reply('🔒 تم قفل المجموعة. يمكن للمشرفين فقط إرسال الرسائل.');
+}, '🔒');
+
+register(['فتح'], 'السماح لجميع الأعضاء بإرسال الرسائل', async (ctx) => {
+  if (!ctx.jid.endsWith('@g.us')) {
+    await ctx.reply('⛔ هذا الأمر للمجموعات فقط.');
+    return;
+  }
+
+  if (!ctx.isAdmin) {
+    await ctx.reply('🔒 هذا الأمر للمشرفين فقط.');
+    return;
+  }
+
+  const metadata = await ctx.sock.groupMetadata(ctx.jid);
+  const botIds = [
+    ctx.sock.user?.id,
+    ctx.sock.user?.lid
+  ].filter(Boolean).map(value => String(value).replace(/:\d+@/, '@'));
+
+  const botParticipant = metadata.participants?.find(item => {
+    const ids = [item.id, item.lid, item.jid, item.phoneNumber]
+      .filter(Boolean)
+      .map(value => String(value).replace(/:\d+@/, '@'));
+
+    return ids.some(id => botIds.includes(id));
+  });
+
+  if (!['admin', 'superadmin'].includes(botParticipant?.admin)) {
+    await ctx.reply('⚠️ يجب أن يكون HINATA مشرفًا حتى يفتح المجموعة.');
+    return;
+  }
+
+  await ctx.sock.groupSettingUpdate(ctx.jid, 'not_announcement');
+  await ctx.reply('🔓 تم فتح المجموعة. يمكن لجميع الأعضاء إرسال الرسائل.');
+}, '🔓');
+
+
+
+
+// ======================================================
+// 🌸 HINATA — NATIVE SELECT MENUS
+// ======================================================
+
+function hinataFooter() {
+  const now = new Date();
+  let dateTime = '';
+
+  try {
+    dateTime = new Intl.DateTimeFormat('ar-MA', {
+      dateStyle: 'short',
+      timeStyle: 'short'
+    }).format(now);
+  } catch {
+    dateTime = now.toLocaleString();
+  }
+
+  return `اختر ثم اضغط إرسال • ${dateTime} • 𝑯𝑰𝑵𝑨𝑻𝑨 🌸`;
+}
+
+async function sendHinataSelect(ctx, text, rows, sectionTitle = 'الأقسام', buttonTitle = '📋 اختيار قسم') {
+  const { sendHinataNativeButtons } =
+    await import('../lib/native-buttons.js');
+
+  try {
+    const { sendSubbotSectionImage } = await import('../lib/subbot-section-images.js');
+    const imageResult = await sendSubbotSectionImage(ctx, sectionTitle);
+
+    if (!imageResult.sent && imageResult.reason !== 'not_subbot') {
+      console.warn('[HINATA SECTION IMAGE]', {
+        sectionTitle,
+        ...imageResult
+      });
+    }
+  } catch (error) {
+    console.error('[HINATA SECTION IMAGE ERROR]', error);
+
+    try {
+      await ctx.reply(
+        '⚠️ تعذر عرض صورة هذا القسم: ' +
+        String(error?.message || error)
+      );
+    } catch (replyError) {
+      console.error('[HINATA SECTION IMAGE REPLY ERROR]', replyError);
+    }
+  }
+
+  return sendHinataNativeButtons(ctx.sock, ctx.jid, {
+    text: formatHinataReply(text, { menu: true }),
+    title: '🌸 𝑯𝑰𝑵𝑨𝑻𝑨',
+    footer: hinataFooter(),
+    buttons: [{
+      type: 'single_select',
+      title: buttonTitle,
+      sections: [{
+        title: sectionTitle,
+        rows: rows.map(row => ({
+          title: String(row.title).slice(0, 24),
+          ...(row.description
+            ? { description: String(row.description).slice(0, 72) }
+            : {}),
+          id: String(row.id)
+        }))
+      }]
+    }]
+  });
+}
+
+const HINATA_FRAME = {
+  top: '╭━━〔 🌸 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━╮',
+  bottom: '╰━━〔 𝑯𝑰𝑵𝑨𝑻𝑨 • BOT 〕━━╯'
+};
+
+async function getHinataCommandCount() {
+  try {
+    const { readdir, readFile } = await import('node:fs/promises');
+    const { fileURLToPath } = await import('node:url');
+    const root = fileURLToPath(new URL('../', import.meta.url));
+    const names = new Set();
+
+    async function scan(dir) {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const full = `${dir}/${entry.name}`;
+
+        if (entry.isDirectory()) {
+          await scan(full);
+          continue;
+        }
+
+        if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
+
+        const content = await readFile(full, 'utf8');
+        const pattern =
+          /\bregister\s*\(\s*(\[[^\]]*\]|(['"])(?:\\.|[\s\S])*?\2)\s*,/g;
+
+        for (const match of content.matchAll(pattern)) {
+          for (const item of match[1].matchAll(/['"]([^'"]+)['"]/g)) {
+            names.add(item[1]);
+          }
+        }
+      }
+    }
+
+    await scan(root);
+    return names.size;
+  } catch {
+    return 'غير متاح';
+  }
+}
+
+
+// ======================================================
+// 🌸 HINATA — UNIFIED PROTECTION CENTER
+// الحماية + الإدارة + معلومات البوت في مركز واحد
+// ======================================================
+
+const protectionDescriptions = {
+  antiLinks: 'يراقب الروابط المرسلة داخل المجموعة.',
+  antiContacts: '📇 يحذف بطاقة جهة الاتصال المخالفة، يقفل المجموعة مؤقتًا، ثم يحاول إزالة العضو بعد التحقق من هويته وصلاحيات البوت.',
+  antiNumbers: 'يراقب الرسائل التي تحتوي على أرقام.',
+  antiSpam: 'يرصد تكرار الرسائل المزعج من العضو.',
+  antiMentions: 'يراقب الإشارات إلى أعضاء المجموعة.',
+  antiForwarded: 'يراقب الرسائل المعاد توجيهها.',
+  antiMedia: 'يراقب إرسال الصور والفيديو والملفات الصوتية والمستندات.',
+  antiStickers: '🎨 يكتشف الملصقات المرسلة ويحذف الرسائل التي تحتوي عليها بشكل مستقل عن مضاد الوسائط.',
+  antiBots: 'غير متاح: لا توجد وسيلة موثوقة لكشف جميع الحسابات الآلية.',
+};
+
+const protectionNames = {
+  antiLinks: 'مضاد الروابط',
+  antiContacts: '📇 يحذف بطاقة جهة الاتصال المخالفة، يقفل المجموعة مؤقتًا، ثم يحاول إزالة العضو بعد التحقق من هويته وصلاحيات البوت.',
+  antiNumbers: 'مضاد الأرقام',
+  antiSpam: 'مضاد التكرار',
+  antiMentions: 'مضاد المنشن',
+  antiForwarded: 'مضاد إعادة التوجيه',
+  antiMedia: 'مضاد الوسائط',
+  antiBots: 'مضاد البوتات'
+};
+
+
+async function showProtectionCenter(ctx) {
+  if (!ctx.jid.endsWith('@g.us')) {
+    await ctx.reply('⛔ افتح قسم مضاد الحماية داخل المجموعة.');
+    return;
+  }
+
+  const { sendHinataNativeButtons } =
+    await import('../lib/native-buttons.js');
+
+  const settings = await ctx.settingsStore.get(ctx.jid);
+  const protection = settings?.protection || {};
+
+  const supported = protectionCommands.filter(
+    feature => feature.supported !== false
+  );
+
+  const active = supported.filter(
+    feature => protection[feature.key] === true
+  ).length;
+
+  const descriptions = {
+    antiLinks: '🔗 منع الروابط',
+    antiContacts: '📇 منع بطاقات جهات الاتصال',
+    antiNumbers: '🔢 منع أرقام الهواتف',
+    antiSpam: '♻️ منع التكرار المزعج',
+    antiMentions: '📣 منع المنشن',
+    antiForwarded: '↪️ منع إعادة التوجيه',
+    antiMedia: '🖼️ منع الوسائط',
+    antiStickers: '🎨 منع الملصقات',
+    antiBots: '⚪ غير متاح للكشف الموثوق'
+  };
+
+  const rows = protectionCommands.map(feature => {
+    const enabled = protection[feature.key] === true;
+
+    const status = feature.supported === false
+      ? '⚪ غير متاح'
+      : enabled
+        ? '🟢 مفعّل'
+        : '🔴 متوقف';
+
+    return {
+      title: status + ' • ' + feature.label,
+      description: descriptions[feature.key] || feature.label,
+      id: '.اختيار_حماية_' + feature.key
+    };
+  });
+
+  const text = [
+    '╭━━━〔 🌸 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━━╮',
+    '',
+    '🛡️ قِسْمُ مُضَادِّ الحِمَايَة',
+    '『 𝑷𝑹𝑶𝑻𝑬𝑪𝑻𝑰𝑶𝑵 』',
+    '',
+    '🟢 المضادات المفعلة: ' + active + '/' + supported.length,
+    '',
+    'اختر المضاد الذي تريد التحكم فيه من القائمة.',
+    '',
+    ...protectionCommands.map(feature =>
+      descriptions[feature.key] || feature.label
+    ),
+    '',
+    '👑 المشرفون مستثنون من الحماية.',
+    '',
+    '╰━━〔 🌸 𝐇𝐈𝐍𝐀𝐓𝐀 〕━━╯'
+  ].join('\n');
+
+  await sendHinataNativeButtons(ctx.sock, ctx.jid, {
+    text: formatHinataReply(text, { menu: true }),
+    title: '🌸 HINATA • SECURITY',
+    footer: hinataFooter(),
+    buttons: [
+      {
+        type: 'single_select',
+        title: '🛡️ اختر مضاد الحماية',
+        sections: [
+          {
+            title: '🌸 مضادات HINATA',
+            rows
+          }
+        ]
+      }
+    ]
+  });
+}
+
+async function showMainSectionsMenu(ctx) {
+  const rows = [
+    { title: '🛡️ مضاد الحماية', description: 'الروابط والاتصالات والوسائط وغيرها', id: '.قسم_مضاد_الحماية' },
+    { title: '🌸 مراسم HINATA', description: 'الترحيب والوداع والصور والفيديو', id: '.مراسم' },
+    { title: '🔐 الإدارة والتحكم', description: 'قفل وفتح المجموعة والتنصيب', id: '.خيارات_الإدارة' },
+    { title: '🌸 إدارة المجموعة', description: 'الاسم والصورة والوصف والرابط وطلبات الانضمام', id: '.قسم_إدارة_المجموعة' },
+    { title: '⚖️ إدارة الأعضاء', description: 'الإنذارات والكتم والطرد والإشراف', id: '.قائمة_أوامر_الأعضاء' },
+    { title: '🎉 الفعاليات 🍁', description: 'المسابقات والتحديات والتصويت', id: '.قسم_الفعاليات' },
+    { title: '🎲 العشوائيات والفعاليات', description: 'الزواج والنرد وعجلة الحظ والنسب', id: '.قسم_العشوائيات' },
+    { title: '🎲 العشوائيات والفعاليات', description: 'الزواج والنرد وعجلة الحظ والنسب', id: '.قسم_العشوائيات' },
+    { title: '🎮 عالم الألعاب', description: 'الشطرنج وXO والمليون والمشنقة', id: '.قسم_الألعاب' },
+    { title: '🍁 تحكم البوت الفرعي', description: 'شرح أوامر التحكم في البوت الفرعي', id: '.قسم_تحكم_البوت_الفرعي' },
+    { title: '🎵 قسم الميديا', description: 'الأغاني والفيديوهات والتحميل', id: '.قسم_الميديا', },
+    { title: '🎨 قسم الملصقات', description: 'صناعة الملصقات وتحويلها', id: '.قسم_الملصقات' },
+    { title: 'ℹ️ معلومات HINATA', description: 'معلومات البوت وعدد الأوامر', id: '.معلومات_البوت' }
+  ];
+
+  await sendHinataSelect(
+    ctx,
+    '**╭━━━〔 🌸 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━━╮**\n' +
+    '**📋 قَـائِـمَـةُ أَقْـسَـام HINATA**\n' +
+    '『 𝑴𝑨𝑰𝑵 • 𝑴𝑬𝑵𝑼 』\n\n' +
+    'اختر القسم الذي تريد فتحه.\n\n' +
+    '**╰━━〔 𝑴𝑨𝑫𝑬 𝑩𝒀 HINATA 🌸 〕━━╯**',
+    rows,
+    '🌸 أقسام HINATA',
+    '🍁 اختيار قسم'
+  );
+}
+
+register(
+  ['اوامر', 'الأوامر', 'قائمة_الأقسام'],
+  'قائمة أقسام HINATA',
+  showMainSectionsMenu,
+  '🍁'
+);
+
+
+// 🍁 مركز التحكم في البوت الفرعي — HINATA SUBBOT CONTROL.
+// 🎮 مركز ألعاب HINATA — إضافة الألعاب مستقبلًا من قائمة واحدة.
+register(
+  ['قسم_الألعاب'],
+  'مركز ألعاب HINATA',
+  async ctx => {
+    // أضف الألعاب لاحقًا هنا فقط:
+    // { title: '🎮 اسم اللعبة', description: 'وصف مختصر', id: '.أمر_اللعبة' }
+
+    const games = [
+      {
+        title: '♟️ الشطرنج ضد HINATA',
+        description: 'العب الشطرنج ضد البوت داخل WhatsApp',
+        id: '.شطرنج'
+      },
+      {
+        title: '❎ لعبة XO ضد HINATA',
+        description: 'تحدَّ HINATA في لعبة إكس أو التفاعلية',
+        id: '.xo'
+      },
+      {
+        title: '💰 من سيربح المليون؟',
+        description: '15 سؤالًا ووسائل مساعدة وجائزة المليون',
+        id: '.المليون'
+      },
+      {
+        title: '🎯 لعبة المشنقة',
+        description: 'اكتشف الكلمة المخفية قبل انتهاء المحاولات',
+        id: '.المشنقة'
+      },
+      {
+        title: '🐍 HINATA SNAKE',
+        description: 'تنافس ضد ثعابين الذكاء الاصطناعي واجمع الفاكهة',
+        id: '.ثعبان'
+      },
+      {
+        title: '🏎️ HINATA CITY RACING',
+        description: 'عالم مفتوح وسباقات واجمع المال واشترِ سيارات',
+        id: '.سباق_السيارات'
+      },
+      {
+        title: '🎴 HINATA UNO',
+        description: 'لعبة أوراق ملونة ضد ثلاثة منافسين',
+        id: '.uno'
+      }
+    ];
+
+    const rows = [
+      ...games,
+      {
+        title: '🌸 قريبًا',
+        description: 'سيتم إضافة ألعاب HINATA هنا.',
+        id: '.اوامر'
+      },
+      {
+        title: '⬅️ رجوع إلى الأقسام',
+        description: 'العودة إلى قائمة HINATA الرئيسية',
+        id: '.اوامر'
+      }
+    ];
+
+    await sendHinataSelect(
+      ctx,
+      [
+        '*╭━━━━━━〔 🎮 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━━━━━╮*',
+        '',
+        '*🎮 عَـالَـمُ الأَلْـعَـاب*',
+        '『 𝑮𝑨𝑴𝑬𝑺 • 𝑨𝑹𝑪𝑨𝑫𝑬 』',
+        '',
+        'مرحبًا بك في مركز ألعاب HINATA.',
+        'سيكون هذا المكان مخصصًا للألعاب والتحديات.',
+        '',
+        '*╰━━━━━━〔 🌸 MADE BY HINATA 〕━━━━━━╯*'
+      ].join('\n'),
+      rows,
+      '🎮 عالم الألعاب',
+      '🌸 اختر لعبة'
+    );
+  },
+  '🎮'
+);
+
+register(
+  ['قسم_تحكم_البوت_الفرعي'],
+  'مركز شرح أوامر التحكم في البوت الفرعي',
+  async ctx => {
+    const menuText = [
+      '*╭━━━━━━〔 🍁 𝑯𝑰𝑵𝑨𝑻𝑨 🍁 〕━━━━━━╮*',
+      '',
+      '*🍁 𝑺𝑼𝑩𝑩𝑶𝑻 𝑪𝑶𝑵𝑻𝑹𝑶𝑳*',
+      '*مَـرْكَـزُ تَـحَـكُّـمِ الـبُـوتِ الـفَـرْعِـي*',
+      '',
+      'اختر الأمر الذي تريد معرفة وظيفته:',
+      '',
+      '🌙 `.نام`',
+      '☀️ `.استيقط`',
+      '👤 `.خاص`',
+      '🌍 `.عام`',
+      '🛡️ `.مود ادمن`',
+      '👥 `.مود اعضاء`',
+      '',
+      '*╰━━━━━━〔 🌸 𝑴𝑨𝑫𝑬 𝑩𝒀 HINATA 〕━━━━━━╯*'
+    ].join('\n');
+
+    await sendHinataSelect(
+      ctx,
+      menuText,
+      [
+        { title: '🌙 شرح .نام', description: 'إيقاف ردود البوت الفرعي', id: '.شرح_نام' },
+        { title: '☀️ شرح .استيقط', description: 'إعادة الرد الطبيعي', id: '.شرح_استيقط' },
+        { title: '👤 شرح .خاص', description: 'الرد على صاحب البوت فقط', id: '.شرح_خاص' },
+        { title: '🌍 شرح .عام', description: 'السماح بالرد على الجميع', id: '.شرح_عام' },
+        { title: '🛡️ شرح .مود ادمن', description: 'الرد على المشرفين والمالك', id: '.شرح_مود_ادمن' },
+        { title: '👥 شرح .مود اعضاء', description: 'السماح بالرد على جميع الأعضاء', id: '.شرح_مود_اعضاء' },
+        { title: '⬅️ رجوع إلى الأقسام', description: 'العودة إلى قائمة HINATA', id: '.اوامر' }
+      ],
+      '🍁 SUBBOT CONTROL',
+      '🌸 اختر أمرًا للشرح'
+    );
+  },
+  '🍁'
+);
+
+// أزرار الشرح تعرض معلومات فقط ولا تنفذ أوامر التحكم.
+const subbotHelp = {
+  'شرح_نام': {
+    command: '.نام',
+    title: '🌙 إيقاف البوت الفرعي',
+    description: 'يوقف البوت الفرعي عن الرد على الرسائل.'
+  },
+  'شرح_استيقط': {
+    command: '.استيقط',
+    title: '☀️ إعادة تشغيل الردود',
+    description: 'يعيد البوت الفرعي إلى وضع الرد الطبيعي بعد إيقافه.'
+  },
+  'شرح_خاص': {
+    command: '.خاص',
+    title: '👤 وضع الخاص',
+    description: 'يجعل البوت الفرعي يرد على صاحب البوت الفرعي فقط.'
+  },
+  'شرح_عام': {
+    command: '.عام',
+    title: '🌍 الوضع العام',
+    description: 'يسمح للبوت الفرعي بالرد على الجميع.'
+  },
+  'شرح_مود_ادمن': {
+    command: '.مود ادمن',
+    title: '🛡️ وضع المشرفين',
+    description: 'يجعل البوت الفرعي يرد على مشرفي المجموعة وصاحب البوت الفرعي فقط.'
+  },
+  'شرح_مود_اعضاء': {
+    command: '.مود اعضاء',
+    title: '👥 وضع الأعضاء',
+    description: 'يسمح للبوت الفرعي بالرد على جميع أعضاء المجموعة.'
+  }
+};
+
+for (const [name, item] of Object.entries(subbotHelp)) {
+  register(
+    [name],
+    'شرح أمر ' + item.command,
+    async ctx => {
+      await ctx.reply([
+        '╭━━━━━━〔 🍁 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━━━━━╮',
+        '',
+        item.title,
+        '',
+        '⌘ الأمر: ' + item.command,
+        '',
+        '📖 الوظيفة:',
+        item.description,
+        '',
+        '⚠️ هذه رسالة شرح فقط.',
+        'الضغط على زر الشرح لا ينفذ الأمر.',
+        '',
+        '╰━━━━━━〔 🌸 MADE BY HINATA 〕━━━━━━╯'
+      ].join('\n'));
+    },
+    '📖'
+  );
+}
+
+
+register(
+  ['قسم_مضاد_الحماية', 'قسم_الحماية'],
+  'قسم مضاد الحماية',
+  showProtectionCenter,
+  '🛡️'
+);
+
+register(
+  ['قسم_الفعاليات'],
+  'قسم فعاليات HINATA',
+  async ctx => {
+    await sendHinataSelect(
+      ctx,
+      '**╭━━〔 🎉 فَـعَـالِـيَـات HINATA 〕━━╮**\\n' +
+      '『 𝑬𝑽𝑬𝑵𝑻𝑺 • 𝑮𝑨𝑴𝑬𝑺 • 𝑪𝑯𝑨𝑳𝑳𝑬𝑵𝑮𝑬𝑺 』\\n\\n' +
+      'اختر الأداة التي تريد استخدامها.\\n' +
+      '**╰━━〔 🍁 MADE BY HINATA 〕━━╯**',
+      [
+        { title: '🎟️ إنشاء فعالية', description: 'إنشاء فعالية جديدة', id: '.فعالية_جديدة' },
+        { title: '📋 قائمة الفعاليات', description: 'عرض فعاليات المجموعة', id: '.الفعاليات' },
+        { title: '🎮 المسابقات والتحديات', description: 'أسئلة وألعاب ونقاط', id: '.مساعدة_الفعاليات' },
+        { title: '🗳️ التصويت', description: 'إنشاء استطلاع أو المشاركة فيه', id: '.تصويت_فعالية' },
+        { title: '🏆 ترتيب النقاط', description: 'لوحة المتصدرين', id: '.ترتيب_الفعاليات' },
+        { title: '📜 قواعد الفعاليات', description: 'عرض قواعد المجموعة', id: '.قواعد_الفعالية' },
+        { title: '⬅️ رجوع إلى المركز', id: '.اوامر' }
+      ],
+      '🎉 فعاليات HINATA',
+      'اختيار فعالية'
+    );
+  },
+  '🎉'
+);
+
+
+
+// 🍁 قسم الميديا — HINATA MEDIA STUDIO.
+register(
+  ['قسم_الميديا'],
+  'قائمة أوامر الميديا',
+  async ctx => {
+    const menuText = [
+      '*╭━━━━━━━〔 🍁 𝑯𝑰𝑵𝑨𝑻𝑨 🍁 〕━━━━━━━╮*',
+      '',
+      '*🎵 قِـسْـمُ الـمِـيـديـا 🎵*',
+      '『 𝑴𝑬𝑫𝑰𝑨 • 𝑴𝑼𝑺𝑰𝑪 • 𝑺𝑻𝑼𝑫𝑰𝑶 』',
+      '',
+      '*╭──────〔 🎧 بَـحْـثُ الأَغَـانِـي 〕──────╮*',
+      '🎶 `.اغنيه`',
+      '',
+      '🔎 ابحث عن الأغنية باسمها أو اسم الفنان.',
+      '🖼️ `.صورة`',
+      '↔️ صور Pinterest في بطاقات أفقية قابلة للسحب.',
+      '🎬 `.ايديت`',
+      '↔️ مقاطع قصيرة في بطاقات أفقية قابلة للسحب.',
+      '',
+      '*╭──────〔 📥 تَـحْـمِـيـل الـمِـيـديـا 〕──────╮*',
+      '📥 `.تحميل`',
+      '',
+      '🎬 أرسل رابط المحتوى لمعاينة الفيديو.',
+      '🎵 اختر بعد ذلك تحميل الفيديو أو الصوت.',
+      '',
+      '*╰━━━━━━〔 🌸 𝑴𝑨𝑫𝑬 𝑩𝒀 HINATA 〕━━━━━━╯*'
+    ].join('\n');
+
+    await sendHinataSelect(
+      ctx,
+      menuText,
+      [
+        {
+          title: '🎵 البحث عن أغنية',
+          description: 'البحث باسم الأغنية أو الفنان',
+          id: '.اغنيه'
+        },
+                {
+          title: '🖼️ البحث عن الصور',
+          description: 'ابحث في Pinterest واعرض الصور في بطاقات قابلة للسحب',
+          id: '.صورة'
+        },
+        {
+          title: '🎬 فيديوهات الإيديت',
+          description: 'مقاطع قصيرة في قائمة أفقية قابلة للسحب',
+          id: '.ايديت'
+        },
+        {
+          title: '📥 تحميل فيديو أو صوت',
+          description: 'اضغط ثم أرسل رابط المحتوى',
+          id: '.تحميل'
+        },
+        {
+          title: '⬅️ رجوع إلى المركز',
+          description: 'العودة إلى قائمة الأقسام',
+          id: '.اوامر'
+        }
+      ],
+      '🎧 HINATA MEDIA',
+      'اختيار أمر الميديا'
+    );
+  },
+  '🎵'
+);
+
+// 🍁 قسم الملصقات — HINATA Sticker Studio.
+// 🍁 قسم الملصقات — HINATA Sticker Studio.
+register(
+  ['قسم_الملصقات'],
+  'مركز أدوات الملصقات',
+  async ctx => {
+    const stickerCommands = [
+      '.ستيكر_دائري',
+      '.ستيكر_شفاف',
+      '.ستيكر_عكسي',
+      '.ستيكر_قص',
+      '.إطار_الملصق',
+      '.خلفية_الملصق',
+      '.ظل_الملصق',
+      '.حجم_الملصق',
+      '.جودة_الملصق',
+      '.تدوير_الملصق',
+      '.تكبير_الملصق',
+      '.تصغير_الملصق',
+      '.تعتيم_الملصق',
+      '.ألوان_الملصق',
+      '.أبيض_أسود',
+      '.تأثير_ملصق',
+      '.تمويه_الملصق',
+      '.ضغط_الملصق',
+      '.حذف_حقوق',
+      '.إعادة_الحقوق',
+      '.معاينة_الملصق',
+      '.معلومات_الملصق',
+      '.حفظ_الملصق',
+      '.نسخ_الملصق',
+      '.ملصقاتي',
+      '.عدد_ملصقاتي',
+      '.دمج_ملصقين',
+      '.استخراج_ملصق',
+      '.تكرار_ملصق',
+      '.إزالة_الخلفية',
+      '.زخرفة_الملصق',
+      '.ستيكر_متحرك',
+      '.ستيكر_فيديو',
+      '.ستيكر_نص',
+      '.ستيكر_رابط',
+      '.اسم_الملصق',
+      '.مؤلف_الملصق',
+      '.حقوقي'
+    ];
+
+    const rows = [];
+    for (let i = 0; i < stickerCommands.length; i += 2) {
+      const first = stickerCommands[i];
+      const second = stickerCommands[i + 1];
+
+      rows.push(
+        `• 🎨 ${first}` +
+        (second ? `     │     • 🎨 ${second}` : '')
+      );
+    }
+
+    const menuText = [
+      '*╭━━━━━━━〔 🍁 𝑯𝑰𝑵𝑨𝑻𝑨 🍁 〕━━━━━━━╮*',
+      '',
+      '*🎨 قِـسْـمُ الـمُـلْـصَـقَـات 🎨*',
+      '『 𝑺𝑻𝑰𝑪𝑲𝑬𝑹 𝑺𝑻𝑼𝑫𝑰𝑶 • 🌸 』',
+      '',
+      '*╭──────〔 🎨 تَـعْـدِيـل الـمُـلْـصَـقَـات 〕──────╮*',
+      ...rows,
+      '',
+      '_📌 اِسْـتَـخْـدِمِ الأَمْـرَ بِـالرَّدِّ عَـلَـى الـصُّـورَةِ أَوِ الـمُـلْـصَـقِ عِـنْـدَ الـحَـاجَـة._',
+      '_⚠️ بَـعْـضُ الأَدَوَاتِ تَـجْـرِيـبِـيَّـةٌ أَوْ مَـعْـلُـومَـاتِـيَّـةٌ._',
+      '',
+      '*🍁 𝑴𝑨𝑫𝑬 𝑩𝒀 𝑯𝑰𝑵𝑨𝑻𝑨 🍁*',
+      '*╰━━━━━━━〔 🍁 𝑯𝑰𝑵𝑨𝑻𝑨 🍁 〕━━━━━━━╯*'
+    ].join('\n');
+
+    await sendHinataSelect(
+      ctx,
+      menuText,
+      [
+        { title: '🎨 إنشاء ملصق', description: 'تحويل صورة إلى ملصق', id: '.ستيكر' },
+        { title: '🔄 تحويل الملصق', description: 'تحويل ملصق إلى صورة', id: '.تحويل' },
+        { title: '©️ حقوق الملصق', description: 'معلومات حقوق HINATA', id: '.حقوق' },
+        { title: '📖 مساعدة الملصقات', description: 'شرح أدوات الملصقات', id: '.مساعدة_الملصقات' },
+        { title: '⬅️ رجوع إلى المركز', id: '.اوامر' }
+      ],
+      '🎨 استوديو الملصقات 🍁',
+      '🌸 اختر أداة'
+    );
+  },
+  '🎨'
+);
+
+
+async function sendProtectionControlCard(ctx, feature, enabled) {
+  const { sendHinataNativeButtons } =
+    await import('../lib/native-buttons.js');
+
+  const descriptions = {
+    antiLinks: 'يكتشف الروابط ويحذف الرسالة المخالفة ويحاول قفل المجموعة مؤقتًا.',
+    antiContacts: 'يكتشف بطاقات جهات الاتصال ويحذفها ويحاول قفل المجموعة وإزالة المرسل بعد التحقق من هويته.',
+    antiNumbers: 'يكتشف أرقام الهواتف الطويلة داخل الرسائل ويحذف المخالفة.',
+    antiSpam: 'يكتشف تكرار الرسائل المتشابهة ويحذف الرسائل المتكررة.',
+    antiMentions: 'يكتشف الإشارات إلى الأعضاء ويحذف الرسالة المخالفة.',
+    antiForwarded: 'يكتشف الرسائل المعاد توجيهها ويحذف المخالفة.',
+    antiMedia: 'يمنع الصور والفيديو والصوت والمستندات.',
+    antiStickers: 'يمنع الملصقات ويحذف الرسائل التي تحتوي عليها.'
+  };
+
+  const description =
+    descriptions[feature.key] || 'إعداد حماية المجموعة.';
+
+  const text = [
+    '╭━━〔 🌸 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━╮',
+    '',
+    '🛡️ ' + feature.label,
+    '',
+    '📖 شرح الوظيفة:',
+    description,
+    '',
+    '⚙️ الحالة الحالية: ' +
+      (enabled ? '🟢 مفعّل' : '🔴 متوقف'),
+    '',
+    '👑 المشرفون مستثنون من الحماية.',
+    'اختر التشغيل أو الإيقاف من الأسفل.',
+    '',
+    '╰━━〔 🌸 HINATA 〕━━╯'
+  ].join('\n');
+
+  return sendHinataNativeButtons(ctx.sock, ctx.jid, {
+    text: formatHinataReply(text, { menu: true }),
+    title: '🌸 HINATA • PROTECTION',
+    footer: hinataFooter(),
+    buttons: [
+      {
+        id: '.تنفيذ_حماية_' + feature.key + '_on',
+        text: '🟢 تشغيل'
+      },
+      {
+        id: '.تنفيذ_حماية_' + feature.key + '_off',
+        text: '🔴 إيقاف'
+      }
+    ]
+  });
+}
+
+for (const feature of protectionCommands) {
+  register(
+    ['اختيار_حماية_' + feature.key.toLowerCase()],
+    'عرض إعدادات مضاد الحماية',
+    async ctx => {
+      if (!ctx.jid.endsWith('@g.us')) {
+        await ctx.reply('⛔ هذا القسم يعمل داخل المجموعات فقط.');
+        return;
+      }
+
+      if (feature.supported === false) {
+        const { sendHinataNativeButtons } =
+          await import('../lib/native-buttons.js');
+
+        await sendHinataNativeButtons(ctx.sock, ctx.jid, {
+          text:
+            '╭━━〔 ⚪ مضاد البوتات 〕━━╮\n\n' +
+            'هذا المضاد غير متاح حاليًا؛ لا توجد وسيلة موثوقة لكشف جميع الحسابات الآلية.\n\n' +
+            '╰━━〔 🌸 HINATA 〕━━╯',
+          title: '🌸 HINATA',
+          footer: hinataFooter(),
+          buttons: [
+            {
+              id: '.قسم_مضاد_الحماية',
+              text: '⬅️ رجوع'
+            }
+          ]
+        });
+        return;
+      }
+
+      const settings = await ctx.settingsStore.get(ctx.jid);
+      const enabled =
+        settings?.protection?.[feature.key] === true;
+
+      await sendProtectionControlCard(ctx, feature, enabled);
+    },
+    '🛡️'
+  );
+
+  if (feature.supported === false) continue;
+
+  for (const action of ['on', 'off']) {
+    const enabled = action === 'on';
+
+    register(
+      ['تنفيذ_حماية_' + feature.key.toLowerCase() + '_' + action],
+      'تغيير حالة ' + feature.label,
+      async ctx => {
+        if (!ctx.jid.endsWith('@g.us')) {
+          await ctx.reply('⛔ هذا الخيار يعمل داخل المجموعات فقط.');
+          return;
+        }
+
+        if (!ctx.isAdmin) {
+          await ctx.reply('🔒 هذا الإجراء للمشرفين فقط.');
+          return;
+        }
+
+        try {
+          const updated = await ctx.settingsStore.setProtection(
+            ctx.jid,
+            feature.key,
+            enabled
+          );
+
+          const actual =
+            updated?.protection?.[feature.key] === true;
+
+          if (actual !== enabled) {
+            throw new Error('لم يتم تأكيد حفظ الحالة المطلوبة.');
+          }
+
+          await ctx.reply(
+            (enabled ? '🟢 تم تشغيل ' : '🔴 تم إيقاف ') +
+            feature.label +
+            '.\n💾 تم حفظ الإعداد لهذه المجموعة.'
+          );
+
+          await sendProtectionControlCard(ctx, feature, actual);
+        } catch (error) {
+          console.error('[HINATA PROTECTION]', error);
+
+          await ctx.reply(
+            '❌ تعذر تغيير حالة ' + feature.label +
+            '. لم يتم تأكيد حفظ الإعداد.'
+          );
+        }
+      },
+      '🛡️'
+    );
+  }
+}
+
+// الإدارة موجودة داخل مركز الحماية نفسه.
+register(
+  ['خيارات_الإدارة'],
+  'إدارة المجموعة من مركز الحماية',
+  async (ctx) => {
+    if (!ctx.jid.endsWith('@g.us')) return;
+
+    await sendHinataSelect(
+      ctx,
+      '**╭━━〔 🔐 إِدَارَةُ الـمَـجْـمُـوعَـة 〕━━╮**\n' +
+      '『 𝑮𝑹𝑶𝑼𝑷 𝑨𝑫𝑴𝑰𝑵 𝑪𝑶𝑵𝑻𝑹𝑶𝑳 』\n\n' +
+      'اختر العملية المطلوبة.\n' +
+      '**╰━━〔 🌸 HINATA 〕━━╯**',
+      [
+        { title: '🔒 قفل المجموعة', description: 'السماح للمشرفين فقط بالكتابة', id: '.قفل' },
+        { title: '🔓 فتح المجموعة', description: 'السماح لجميع الأعضاء بالكتابة', id: '.فتح' },
+        { title: '🚀 تنصيب بوت فرعي', description: 'بدء طلب تنصيب جديد', id: '.تنصيب' },
+        { title: '📊 حالة التنصيب', description: 'عرض حالة الجلسة الفرعية', id: '.حالة_التنصيب' },
+        { title: '⬅️ رجوع إلى مركز الحماية', id: '.اوامر' }
+      ],
+      '🔐 إدارة HINATA',
+      'اختيار الإدارة'
+    );
+  },
+  '🔐'
+);
+
+// قسم إدارة الأعضاء.
+async function showMemberManagementMenu(ctx) {
+  if (!ctx.jid.endsWith('@g.us')) {
+    await ctx.reply('⛔ افتح إدارة الأعضاء داخل المجموعة.');
+    return;
+  }
+
+  const rows = [
+    { title: '⚠️ إنذار عضو', description: 'إصدار إنذار لعضو', id: '.انذار' },
+    { title: '📋 إنذارات عضو', description: 'عرض إنذارات العضو', id: '.انذارات' },
+    { title: '🧹 مسح الإنذارات', description: 'مسح إنذارات عضو', id: '.مسح_انذارات' },
+    { title: '🔇 كتم عضو', description: 'كتم مؤقت أو دائم', id: '.كتم' },
+    { title: '🔊 فك الكتم', description: 'إلغاء كتم عضو', id: '.فك_كتم' },
+    { title: '🚪 طرد عضو', description: 'إزالة عضو من المجموعة', id: '.طرد' },
+    { title: '⬆️ ترقية عضو', description: 'منح الإشراف', id: '.ترقية' },
+    { title: '⬇️ تنزيل عضو', description: 'إزالة الإشراف', id: '.تنزيل' },
+    { title: '👤 معلومات عضو', description: 'عرض معلومات العضو', id: '.عضو_معلومات' },
+    { title: '🔇 قائمة المكتومين', description: 'عرض الأعضاء المكتومين', id: '.عضو_المكتومين' },
+    { title: '📜 سجل الإدارة', description: 'عرض سجل العقوبات والإدارة', id: '.عضو_السجل' },
+    { title: '🧹 مسح السجل', description: 'مسح سجل المجموعة', id: '.عضو_مسح_السجل' },
+    { title: '🌸 الوظائف الإضافية', description: '25 أداة جديدة لإدارة الأعضاء', id: '.قائمة_الوظائف_الإضافية' },
+    { title: '⬅️ رجوع', id: '.اوامر' }
+  ];
+
+  await sendHinataSelect(
+    ctx,
+    '**╭━━〔 ⚖️ إِدَارَةُ الأَعْضَاءِ 〕━━╮**\n' +
+    '『 𝑯𝑰𝑵𝑨𝑻𝑨 🌸 • 𝑴𝑬𝑴𝑩𝑬𝑹 𝑪𝑶𝑵𝑻𝑹𝑶𝑳 ⚖️ 』\n\n' +
+    'اختر العملية المطلوبة. أوامر الإدارة للمشرفين فقط.\n' +
+    '⚠️ الكتم يُنفّذ بحذف رسائل العضو أثناء مدة الكتم إذا كان HINATA مشرفًا.\n' +
+    '**╰━━〔 🌸 HINATA 〕━━╯**',
+    rows,
+    '⚖️ إدارة الأعضاء',
+    'اختيار عملية'
+  );
+}
+
+for (const name of ['خيارات_الأعضاء', 'قسم_إدارة_الأعضاء']) {
+  coreCommands.set(name, {
+    description: 'قسم إدارة أعضاء المجموعة',
+    requiresAdmin: true,
+    reaction: '⚖️',
+    handler: showMemberManagementMenu
+  });
+}
+
+
+
+// قائمة الوظائف الإضافية لإدارة الأعضاء.
+coreCommands.set('قائمة_الوظائف_الإضافية', {
+  description: 'عرض الوظائف الإضافية الخمس والعشرين',
+  requiresAdmin: true,
+  reaction: '🌸',
+  handler: async ctx => {
+    await ctx.reply(
+      '╭━━〔 🌸 HINATA • EXTRA TOOLS 〕━━╮\n' +
+      '📝 ملفات الأعضاء\n' +
+      '`.ملاحظة_عضو` إضافة ملاحظة\n' +
+      '`.ملاحظات_عضو` عرض الملاحظات\n' +
+      '`.حذف_ملاحظة` حذف آخر ملاحظة\n' +
+      '`.بطاقة_عضو` بطاقة عضو\n' +
+      '`.بحث_عضو` البحث عن عضو\n\n' +
+      '👥 بيانات المجموعة\n' +
+      '`.أعضاء_المجموعة` قائمة الأعضاء\n' +
+      '`.مشرفو_المجموعة` قائمة المشرفين\n' +
+      '`.الأعضاء_العاديون` غير المشرفين\n' +
+      '`.عدد_الأعضاء` العدد\n' +
+      '`.تحقق_العضوية` التحقق من العضوية\n\n' +
+      '📊 النشاط\n' +
+      '`.نشاط_عضو` نشاط عضو\n' +
+      '`.الأكثر_نشاطا` الأكثر نشاطًا\n' +
+      '`.الأقل_نشاطا` الأقل نشاطًا\n' +
+      '`.تصفير_نشاط` تصفير نشاط عضو\n\n' +
+      '🚪 سجل العضوية\n' +
+      '`.آخر_المنضمين` آخر المنضمين\n' +
+      '`.آخر_المغادرين` آخر المغادرين\n' +
+      '`.سجل_الانضمام` سجل الانضمام\n' +
+      '`.سجل_المغادرة` سجل المغادرة\n' +
+      '`.سجل_الإشراف` تغييرات الإشراف\n\n' +
+      '🔐 صلاحيات البوت\n' +
+      '`.تقييد_أوامر` تقييد عضو\n' +
+      '`.فك_تقييد_أوامر` فك التقييد\n' +
+      '`.المقيدون` قائمة المقيدين\n' +
+      '`.إضافة_استثناء` إضافة استثناء\n' +
+      '`.إزالة_استثناء` إزالة استثناء\n\n' +
+      '📌 استهدف العضو بالمنشن أو الرد على رسالته.\n' +
+      '📊 النشاط يبدأ من وقت تفعيل التسجيل.\n' +
+      '╰━━〔 HINATA 🌸 〕━━╯'
+    );
+  }
+});
+
+// قائمة أوامر إدارة الأعضاء.
+coreCommands.set('قائمة_أوامر_الأعضاء', {
+  description: 'قائمة إدارة الأعضاء',
+  requiresAdmin: true,
+  reaction: '⚖️',
+  handler: async ctx => {
+    await ctx.reply(
+      '╭━━━〔 ⚖️ 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━━╮\n' +
+      '   🌸 𝑴𝑬𝑴𝑩𝑬𝑹 𝑪𝑶𝑵𝑻𝑹𝑶𝑳\n' +
+      '╰━━━━━━━━━━━━━━━━━━╯\n\n' +
+
+      '╭─〔 ⚠️ الإنذارات 〕\n' +
+      '│ `.انذار` — إصدار إنذار\n' +
+      '│ `.انذارات` — عرض الإنذارات\n' +
+      '╰ `.مسح_انذارات` — مسح الإنذارات\n\n' +
+
+      '╭─〔 🔇 الكتم 〕\n' +
+      '│ `.كتم` — كتم عضو\n' +
+      '│ `.فك_كتم` — فك الكتم\n' +
+      '╰ `.المكتومين` — قائمة المكتومين\n\n' +
+
+      '╭─〔 👥 العضوية والإشراف 〕\n' +
+      '│ `.طرد` — إخراج عضو\n' +
+      '│ `.ترقية` — ترقية إلى مشرف\n' +
+      '╰ `.تنزيل` — إزالة الإشراف\n\n' +
+
+      '╭─〔 📋 المعلومات والسجلات 〕\n' +
+      '│ `.معلومات_عضو` — معلومات العضو\n' +
+      '│ `.سجل_الأعضاء` — سجل الإدارة\n' +
+      '╰ `.مسح_سجل_الأعضاء` — مسح السجل\n\n' +
+
+      '╭━━〔 🌸 الوظائف الإضافية 〕━━╮\n' +
+      '📝 ملاحظات الأعضاء:\n' +
+      '`.ملاحظة_عضو` • `.ملاحظات_عضو` • `.حذف_ملاحظة`\n' +
+      '`.بطاقة_عضو` • `.بحث_عضو`\n\n' +
+
+      '👥 بيانات المجموعة:\n' +
+      '`.أعضاء_المجموعة` • `.مشرفو_المجموعة`\n' +
+      '`.الأعضاء_العاديون` • `.عدد_الأعضاء`\n' +
+      '`.تحقق_العضوية`\n\n' +
+
+      '📊 نشاط الأعضاء:\n' +
+      '`.نشاط_عضو` • `.الأكثر_نشاطا` • `.الأقل_نشاطا`\n' +
+      '`.تصفير_نشاط`\n\n' +
+
+      '🚪 الانضمام والمغادرة:\n' +
+      '`.آخر_المنضمين` • `.آخر_المغادرين`\n' +
+      '`.سجل_الانضمام` • `.سجل_المغادرة`\n' +
+      '`.سجل_الإشراف`\n\n' +
+
+      '🔐 تقييد الأوامر:\n' +
+      '`.تقييد_أوامر` • `.فك_تقييد_أوامر`\n' +
+      '`.المقيدون` • `.إضافة_استثناء` • `.إزالة_استثناء`\n' +
+      '╰━━〔 🌸 HINATA 〕━━╯\n\n' +
+
+      '📌 استهدف العضو بالرد على رسالته أو بمنشنه.\n' +
+      '🔒 أوامر الإدارة مخصصة لمشرفي المجموعة.\n' +
+      '🌸 يمكنك أيضًا فتح القائمة التفاعلية من قسم إدارة الأعضاء.'
+    );
+  }
+});
+
+// معلومات البوت ضمن المركز نفسه.
+register(
+  ['معلومات_البوت'],
+  'عرض معلومات HINATA',
+  async (ctx) => {
+    const count = await getHinataCommandCount();
+    const now = new Date();
+
+    let dateTime;
+    try {
+      dateTime = new Intl.DateTimeFormat('ar-MA', {
+        dateStyle: 'full',
+        timeStyle: 'short'
+      }).format(now);
+    } catch {
+      dateTime = now.toLocaleString();
+    }
+
+    await sendHinataSelect(
+      ctx,
+      '**╭━━〔 ℹ️ مَـعْـلُـومَـات الـبُـوت 〕━━╮**\n' +
+      '『 𝑯𝑰𝑵𝑨𝑻𝑨 𝑩𝑶𝑻 𝑰𝑵𝑭𝑶 』\n\n' +
+      '🌸 الاسم: HINATA\n' +
+      `⚙️ عدد الأوامر: ${count}\n` +
+      '📱 المنصة: WhatsApp\n' +
+      '⌨️ البادئة: .\n' +
+      `🕒 التاريخ والوقت: ${dateTime}\n\n` +
+      '**╰━━〔 𝑴𝑨𝑫𝑬 𝑩𝒀 HINATA 🌸 〕━━╯**',
+      [
+        {
+          title: '⬅️ رجوع إلى مركز الحماية',
+          id: '.اوامر'
+        }
+      ],
+      'ℹ️ معلومات البوت',
+      'التنقل'
+    );
+  },
+  'ℹ️'
+);
+
+
+
+
+// HINATA_CHESS_COMMANDS_V1
+import { registerChessCommands } from '../lib/chess.js';
+import { registerXOCommands } from '../lib/xo.js';
+import { registerMillionCommands } from '../lib/million.js';
+import { registerHangmanCommands } from '../lib/hangman.js';
+registerChessCommands(register);
+registerXOCommands(register);
+registerMillionCommands(register);
+registerHangmanCommands(register);
+
+// HINATA_SNAKE_COMMANDS_V1
+import { registerSnakeCommands } from '../lib/snake.js';
+registerSnakeCommands(register);
+registerCityRacingCommands(register);
+
+// HINATA_MUSIC_COMMANDS_V1
+import { registerMusicCommands } from '../lib/music.js';
+registerMusicCommands(register);
+
+// HINATA_UNO_HTML_COMMAND_V1
+import { registerUnoCommands } from '../lib/uno.js';
+registerUnoCommands(register);
+
+// HINATA_SONG_SEARCH_COMMAND_V2
+registerSongSearchCommand(coreCommands);

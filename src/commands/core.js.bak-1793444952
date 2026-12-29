@@ -1,0 +1,326 @@
+import { decorateText } from '../lib/text.js';
+
+export const coreCommands = new Map();
+
+const pendingInstalls = new Map();
+
+function register(names, description, handler, reaction = '✅') {
+  for (const name of names) {
+    coreCommands.set(name, { description, handler, reaction });
+  }
+}
+
+register(['ping', 'بنج'], 'اختبار استجابة HINATA', async (ctx) => {
+  const elapsed = Math.max(0, Date.now() - ctx.startedAt);
+  await ctx.reply(`🌸 HINATA متصل\n⏱️ زمن تنفيذ المعالجة المحلية: ${elapsed}ms\nملاحظة: هذا ليس زمن وصول واتساب أو الشبكة.`);
+}, '🏓');
+
+register(['منيو', 'menu', 'اوامر', 'أوامر'], 'عرض أوامر HINATA المتاحة حاليًا', async (ctx) => {
+  const mode = ctx.groupSettings.mode === 'admins' ? 'المشرفون فقط' : 'جميع الأعضاء';
+  await ctx.reply(
+    '╭━━〔 🌸 HINATA 〕━━╮\n'
+    + '┃  القوائم الأساسية\n'
+    + '┣━━━━━━━━━━━━━━\n'
+    + '┃ .ping — اختبار الاستجابة\n'
+    + '┃ .مود ادمن — المشرفون فقط\n'
+    + '┃ .مود اعضاء — جميع الأعضاء\n'
+    + '┃ .زخرفة النص — زخرفة نص\n'
+    + '┃ .منشن (بالرد) — ذكر صاحب الرسالة\n'
+    + '┣━━━━━━━━━━━━━━\n'
+    + `┃ الوضع الحالي: ${mode}\n`
+    + '┃ البادئة المطلوبة: .\n'
+    + '╰━━━━━━━━━━━━━━╯\n'
+    + 'هذه قائمة الأوامر المنفذة فعليًا في الإصدار التأسيسي.'
+  );
+}, '📖');
+
+register(['مود', 'mode'], 'تغيير من يمكنه استخدام أوامر البوت', async (ctx) => {
+  if (!ctx.isAdmin) {
+    await ctx.reply('⛔ هذا الأمر للمشرفين فقط.');
+    return;
+  }
+  const choice = ctx.args[0] || '';
+  if (['ادمن', 'أدمن', 'admins', 'admin'].includes(choice)) {
+    await ctx.settingsStore.setMode(ctx.jid, 'admins');
+    await ctx.reply('🔒 تم تفعيل وضع المشرفين. لن ينفّذ HINATA أوامر الأعضاء العاديين.');
+    return;
+  }
+  if (['اعضاء', 'أعضاء', 'members', 'all'].includes(choice)) {
+    await ctx.settingsStore.setMode(ctx.jid, 'members');
+    await ctx.reply('🔓 تم تفعيل وضع جميع الأعضاء.');
+    return;
+  }
+  await ctx.reply('الاستخدام:\n.مود ادمن\n.مود اعضاء');
+}, '⚙️');
+
+register(['زخرفة', 'زخرف', 'style'], 'زخرفة النصوص اللاتينية وتأطير النص العربي', async (ctx) => {
+  if (!ctx.text) {
+    await ctx.reply('اكتب النص بعد الأمر.\nمثال: .زخرفة HINATA');
+    return;
+  }
+  const variants = [0, 1, 2].map((index) => decorateText(ctx.text, index));
+  await ctx.reply(`🌸 زخارف HINATA\n\n${variants.join('\n')}\n\nللعربية نحافظ على وضوح الحروف ونضيف إطارًا زخرفيًا.`);
+}, '✨');
+
+register(['منشن', 'mention'], 'ذكر صاحب الرسالة التي ترد عليها', async (ctx) => {
+  const target = ctx.quotedParticipant;
+  if (!target) {
+    await ctx.reply('⤴️ رد على رسالة الشخص ثم اكتب .منشن');
+    return;
+  }
+  const number = target.split('@')[0].split(':')[0];
+  await ctx.sock.sendMessage(ctx.jid, {
+    text: `╭━━〔 🌸 HINATA 〕━━╮\nأهلاً @${number}\n╰━━━━━━━━━━━━━━╯`,
+    mentions: [target]
+  }, { quoted: ctx.message });
+}, '📣');
+
+
+register(['تنصيب', 'subbot'], 'بدء تنصيب بوت فرعي عبر تأكيد المستخدم في الخاص', async (ctx) => {
+  if (!ctx.jid.endsWith('@g.us')) {
+    await ctx.reply('⛔ ابدأ طلب التنصيب من داخل المجموعة.');
+    return;
+  }
+
+  if (!ctx.subbotManager) {
+    await ctx.reply('❌ مدير البوتات الفرعية غير جاهز.');
+    return;
+  }
+
+  const participantIds = [
+    ctx.senderJid,
+    ctx.senderAltJid,
+    ctx.message?.key?.participant,
+    ctx.message?.key?.participantAlt,
+    ctx.message?.participant,
+    ctx.message?.participantAlt
+  ].filter(value => typeof value === 'string' && value.includes('@'));
+
+  const extractPhoneJid = (value) => {
+    if (typeof value !== 'string') return '';
+    if (!value.endsWith('@s.whatsapp.net') && !value.endsWith('@c.us')) return '';
+    const digits = value.split('@')[0].split(':')[0].replace(/\D/g, '');
+    return /^\d{8,15}$/.test(digits) ? digits : '';
+  };
+
+  let phone = '';
+  for (const candidate of participantIds) {
+    phone = extractPhoneJid(candidate);
+    if (phone) break;
+  }
+
+  // محاولة حل معرّف LID إلى رقم هاتف عبر بيانات المجموعة.
+  if (!phone) {
+    try {
+      const metadata = await ctx.sock.groupMetadata(ctx.jid);
+      const member = metadata.participants?.find(item => {
+        const ids = [
+          item.id, item.lid, item.jid, item.phoneNumber
+        ].filter(Boolean).map(String);
+
+        return ids.some(id => participantIds.includes(id));
+      });
+
+      phone = extractPhoneJid(member?.phoneNumber) ||
+              extractPhoneJid(member?.jid) ||
+              extractPhoneJid(member?.id);
+
+      // بعض إصدارات Baileys توفر محوّل LID إلى PN.
+      if (!phone && ctx.sock.signalRepository?.lidMapping?.getPNForLID) {
+        for (const lid of participantIds.filter(id => id.endsWith('@lid'))) {
+          try {
+            phone = extractPhoneJid(
+              await ctx.sock.signalRepository.lidMapping.getPNForLID(lid)
+            );
+            if (phone) break;
+          } catch {}
+        }
+      }
+    } catch {}
+  }
+
+  if (!phone) {
+    await ctx.reply(
+      '⚠️ لم يكشف واتساب رقم هاتفك داخل المجموعة، لذلك لم أبدأ التنصيب.\n' +
+      'لم يتم إرسال أي رسالة خاصة ولم تُنشأ جلسة فرعية.'
+    );
+    return;
+  }
+
+  // احفظ الطلب تحت رقم الهاتف وكل معرّفات صاحب الطلب (PN و LID).
+  const installKeys = [...new Set([phone, ...participantIds])];
+  const old = installKeys
+    .map(key => pendingInstalls.get(key))
+    .find(Boolean);
+
+  if (old && old.expiresAt > Date.now()) {
+    await ctx.reply('🟡 لديك طلب تنصيب قيد الانتظار.\nافتح الخاص مع HINATA وأرسل .تأكيد بنفسك.');
+    return;
+  }
+
+  const pendingEntry = {
+    phone,
+    groupJid: ctx.jid,
+    expiresAt: Date.now() + 120000,
+    keys: installKeys
+  };
+
+  for (const key of installKeys) {
+    pendingInstalls.set(key, pendingEntry);
+  }
+
+  await ctx.reply(
+    '╭━━〔 🌸 HINATA SUBBOT 〕━━╮\n' +
+    '✅ تم تسجيل طلب التنصيب.\n' +
+    '📩 افتح محادثة HINATA الخاصة بنفسك.\n' +
+    '✉️ أرسل الرسالة التالية:\n\n' +
+    '.تأكيد\n\n' +
+    '⏳ صلاحية الطلب: دقيقتان.\n' +
+    '🔐 سيصلك رمز الربط في الخاص بعد تأكيدك فقط.\n' +
+    '╰━━━━━━━━━━━━━━━━╯'
+  );
+}, '🚀');
+
+register(['تأكيد', 'confirm'], 'تأكيد تنصيب البوت الفرعي في الخاص', async (ctx) => {
+  if (ctx.jid.endsWith('@g.us')) {
+    await ctx.reply('📩 أرسل .تأكيد في محادثة HINATA الخاصة.');
+    return;
+  }
+
+  const sender = ctx.senderJid || ctx.jid;
+  const phone = String(sender).split('@')[0].split(':')[0];
+
+  if (!/^\d{8,15}$/.test(phone)) {
+    await ctx.reply('⚠️ لم أستطع تحديد رقم واتساب الخاص بك.');
+    return;
+  }
+
+  // قد يصل الخاص بمعرّف LID بدل رقم الهاتف؛ ابحث بكل المعرّفات المتاحة.
+  const confirmCandidates = [
+    ctx.senderJid,
+    ctx.senderAltJid,
+    ctx.jid,
+    ctx.message?.key?.participant,
+    ctx.message?.key?.participantAlt,
+    ctx.message?.participant,
+    ctx.message?.participantAlt,
+    phone
+  ].filter(value => typeof value === 'string' && value.length > 0);
+
+  let pending = null;
+  for (const key of confirmCandidates) {
+    pending = pendingInstalls.get(key);
+    if (pending) break;
+  }
+
+  if (!pending) {
+    await ctx.reply(
+      '⚠️ لا يوجد طلب تنصيب صالح.\n' +
+      'ارجع إلى المجموعة واكتب .تنصيب أولاً، ثم أرسل .تأكيد من نفس الحساب.'
+    );
+    return;
+  }
+
+  if (pending.expiresAt <= Date.now()) {
+    for (const key of pending.keys || [pending.phone]) {
+      pendingInstalls.delete(key);
+    }
+    await ctx.reply('⌛ انتهت صلاحية الطلب. ابدأ من جديد بكتابة .تنصيب في المجموعة.');
+    return;
+  }
+
+  // احذف كل مفاتيح الطلب قبل البدء لمنع التأكيد المكرر.
+  for (const key of pending.keys || [pending.phone]) {
+    pendingInstalls.delete(key);
+  }
+
+  await ctx.reply('⏳ تم تأكيد طلبك. جاري إنشاء الجلسة وإعداد رمز الربط...');
+
+  try {
+    const result = await ctx.subbotManager.create(phone, {
+      groupJid: pending.groupJid,
+      mainSock: ctx.sock
+    });
+
+    if (result.already && result.status === 'connected') {
+      await ctx.reply('✅ لديك بوت فرعي متصل بالفعل.');
+      return;
+    }
+
+    if (result.code) {
+      await ctx.reply(
+        '╭━━〔 🌸 HINATA SUBBOT 〕━━╮\n' +
+        '✅ تم إنشاء جلسة البوت الفرعي.\n' +
+        `📱 الرقم: ${phone}\n` +
+        `🔐 رمز الربط الخاص بك:\n\n${result.code}\n\n` +
+        'افتح واتساب > الأجهزة المرتبطة > ربط جهاز > الربط برقم الهاتف.\n' +
+        '⚠️ لا تشارك الرمز مع أي شخص.\n' +
+        '╰━━━━━━━━━━━━━━━━╯',
+        {
+          title: '🌸 HINATA — رمز الربط',
+          footer: 'اضغط الزر لنسخ رمز الربط',
+          interactiveButtons: [
+            {
+              name: 'cta_copy',
+              buttonParamsJson: JSON.stringify({
+                display_text: '📋 نسخ الكود',
+                copy_code: String(result.code)
+              })
+            }
+          ]
+        }
+      );
+
+      await ctx.sock.sendMessage(pending.groupJid, {
+        text: '🌸 تم بدء تنصيب البوت الفرعي. أُرسلت تعليمات الربط لصاحب الطلب في الخاص.'
+      });
+      return;
+    }
+
+    await ctx.reply(`⏳ بدأت الجلسة. الحالة الحالية: ${result.status}`);
+  } catch (error) {
+    await ctx.reply(`❌ فشل التنصيب: ${error?.message || 'خطأ غير معروف'}`);
+  }
+}, '🔐');
+
+register(['إلغاء_التنصيب', 'الغاء_التنصيب', 'cancelinstall'], 'إلغاء طلب التنصيب في الخاص', async (ctx) => {
+  if (ctx.jid.endsWith('@g.us')) {
+    await ctx.reply('📩 أرسل .إلغاء_التنصيب في الخاص.');
+    return;
+  }
+
+  const phone = String(ctx.senderJid || ctx.jid)
+    .split('@')[0].split(':')[0];
+
+  if (!pendingInstalls.has(phone)) {
+    await ctx.reply('لا يوجد طلب تنصيب لإلغائه.');
+    return;
+  }
+
+  pendingInstalls.delete(phone);
+  await ctx.reply('✅ تم إلغاء طلب التنصيب.');
+}, '✖️');
+
+register(['حالة_التنصيب', 'substatus'], 'عرض حالة الجلسة الفرعية', async (ctx) => {
+  const participant = ctx.senderJid || '';
+
+  if (!participant.endsWith('@s.whatsapp.net')) {
+    await ctx.reply('⚠️ تعذر تحديد رقمك.');
+    return;
+  }
+
+  const phone = participant.split('@')[0].split(':')[0];
+  const status = ctx.subbotManager.getStatus(phone);
+
+  const labels = {
+    connected: '🟢 متصل',
+    waiting: '🟡 ينتظر إكمال الربط',
+    connecting: '🟡 جاري الاتصال',
+    reconnecting: '🟠 إعادة الاتصال',
+    logged_out: '🔴 تم تسجيل الخروج',
+    error: '🔴 حدث خطأ',
+    not_found: '⚪ لا توجد جلسة نشطة'
+  };
+
+  await ctx.reply(`🌸 HINATA SUBBOT\n📱 ${phone}\nالحالة: ${labels[status] || status}`);
+}, '📊');

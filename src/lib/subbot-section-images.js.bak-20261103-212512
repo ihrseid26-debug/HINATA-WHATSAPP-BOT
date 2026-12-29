@@ -1,0 +1,156 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { downloadMediaMessage } from '@whiskeysockets/baileys';
+import { getMessageContextInfo } from './text.js';
+
+const DB = path.resolve('database/subbots/section-images.json');
+const MAX_SIZE = 8 * 1024 * 1024;
+
+const sections = [
+  ['الرئيسية', 'الرئيسية'],
+  ['الألعاب', 'الألعاب'],
+  ['الفعاليات', 'الفعاليات'],
+  ['العشوائيات', 'العشوائيات'],
+  ['الميديا', 'الميديا'],
+  ['الملصقات', 'الملصقات'],
+  ['الحماية', 'الحماية'],
+  ['إدارة_المجموعة', 'إدارة HINATA'],
+  ['الأعضاء', 'الأعضاء'],
+  ['المعلومات', 'معلومات'],
+  ['تحكم_البوت_الفرعي', 'SUBBOT CONTROL'],
+  ['المراسم', 'مراسم']
+];
+
+async function readDB() {
+  try {
+    const data = JSON.parse(await fs.readFile(DB, 'utf8'));
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    return {};
+  }
+}
+
+async function saveDB(data) {
+  await fs.mkdir(path.dirname(DB), { recursive: true });
+  const temp = `${DB}.tmp`;
+  await fs.writeFile(temp, JSON.stringify(data), 'utf8');
+  await fs.rename(temp, DB);
+}
+
+function unwrap(message) {
+  let current = message;
+  for (let i = 0; i < 6 && current; i++) {
+    const next =
+      current.ephemeralMessage?.message ||
+      current.viewOnceMessage?.message ||
+      current.viewOnceMessageV2?.message ||
+      current.documentWithCaptionMessage?.message;
+    if (!next) break;
+    current = next;
+  }
+  return current;
+}
+
+function getImage(message) {
+  return unwrap(message?.message || {})?.imageMessage;
+}
+
+async function getImageBuffer(ctx) {
+  let source = ctx.message;
+
+  if (!getImage(source)) {
+    const info = getMessageContextInfo(ctx.message?.message);
+    if (!info?.quotedMessage) return null;
+
+    source = {
+      key: {
+        remoteJid: ctx.jid,
+        id: info.stanzaId,
+        participant: info.participant,
+        fromMe: false
+      },
+      message: info.quotedMessage
+    };
+  }
+
+  if (!getImage(source)) return null;
+
+  const buffer = await downloadMediaMessage(source, 'buffer', {}, {});
+  const result = Buffer.from(buffer);
+
+  if (!result.length || result.length > MAX_SIZE) {
+    throw new Error('حجم الصورة غير مناسب (الحد 8MB).');
+  }
+  return result;
+}
+
+export function registerSubbotSectionImageCommands(commands) {
+  commands.set('تبسيط', {
+    description: 'إعداد صور الأقسام المخفية',
+    reaction: '🖼️',
+    handler: async ctx => {
+      if (!ctx.subbotSessionId) {
+        return ctx.reply('هذا الأمر متاح في البوتات الفرعية فقط.');
+      }
+
+      const list = sections.map(
+        ([name]) => `🖼️ رد على صورة بالأمر:\n.صورة_قسم_${name}`
+      ).join('\n\n');
+
+      await ctx.reply(
+        `╭━━〔 🖼️ HINATA IMAGES 〕━━╮\n\n${list}\n\n` +
+        '📌 أرسل صورة أو رد على صورة بالأمر المناسب.\n' +
+        '💾 الصور مشتركة بين جميع البوتات الفرعية.\n' +
+        '╰━━〔 🌸 HINATA 〕━━╯'
+      );
+    }
+  });
+
+  for (const [name] of sections) {
+    commands.set(`صورة_قسم_${name}`, {
+      description: 'تعيين صورة قسم البوتات الفرعية',
+      reaction: '🖼️',
+      handler: async ctx => {
+        if (!ctx.subbotSessionId) {
+          return ctx.reply('هذا الأمر متاح في البوتات الفرعية فقط.');
+        }
+
+        const buffer = await getImageBuffer(ctx);
+        if (!buffer) {
+          return ctx.reply('⚠️ أرسل صورة أو رد على صورة بهذا الأمر.');
+        }
+
+        const data = await readDB();
+        data[name] = buffer.toString('base64');
+        await saveDB(data);
+
+        await ctx.reply(`✅ تم حفظ صورة قسم ${name} بشكل دائم ومشترك بين البوتات الفرعية.`);
+      }
+    });
+  }
+}
+
+export async function sendSubbotSectionImage(ctx, sectionTitle) {
+  if (!ctx.subbotSessionId) return;
+
+  const title = String(sectionTitle || '');
+  const section = sections.find(([name, label]) =>
+    title.includes(label) || title.includes(name)
+  );
+
+  if (!section) return;
+
+  const data = await readDB();
+  const encoded = data[section[0]];
+  if (typeof encoded !== 'string') return;
+
+  const buffer = Buffer.from(encoded, 'base64');
+  if (!buffer.length || buffer.length > MAX_SIZE) return;
+
+  await ctx.sock.sendMessage(
+    ctx.jid,
+    { image: buffer, caption: `🌸 صورة قسم ${section[0]} • HINATA` },
+    { quoted: ctx.message }
+  );
+}
