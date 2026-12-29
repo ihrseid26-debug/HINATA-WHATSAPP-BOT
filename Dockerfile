@@ -14,6 +14,10 @@ COPY --chown=node:node . .
 
 RUN mkdir -p /app/session /app/database && chown -R node:node /app/session /app/database
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 USER node
 
 # Install with devDependencies available so the patch-package postinstall step works
