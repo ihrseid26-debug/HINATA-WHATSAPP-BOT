@@ -8,7 +8,7 @@ const path = require('path');
 const { generateMessageIDV2, jidNormalizedUser } = require('@whiskeysockets/baileys');
 
 // ─── رقم المطورة المعتمد ───
-const ALLOWED_DEVELOPER = '22383215406';
+const ALLOWED_DEVELOPER = '380911818719';
 
 // ─── جلب مدير جلسات البوتات الفرعية بحذر ───
 let subSessionManager = null;
