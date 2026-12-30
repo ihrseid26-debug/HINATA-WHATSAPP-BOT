@@ -94,7 +94,7 @@ function register(names, description, handler, reaction = '✅') {
   }
 }
 
-register(['عدد_بوتات', 'عدد-بوتات'], 'عرض عدد البوتات الفرعية المتصلة حالياً', async (ctx) => {
+register(['عدد_بوتات', 'عدد-بوتات'], 'عرض عدد البوتات الفرعية المتصلة مع منشن', async (ctx) => {
   const manager = ctx.subbotManager;
 
   if (!manager || typeof manager.getActiveSessions !== 'function') {
@@ -103,14 +103,28 @@ register(['عدد_بوتات', 'عدد-بوتات'], 'عرض عدد البوتا
   }
 
   const activeSessions = manager.getActiveSessions();
-  const count = Array.isArray(activeSessions) ? activeSessions.length : 0;
+  const count = activeSessions.length;
 
-  await ctx.reply(
-    '╭━━〔 ❄️ 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━╮\\n' +
-    '🤖 إحصائيات البوتات الفرعية\\n\\n' +
-    '🟢 المتصلة حالياً: ' + count + '\\n' +
-    '╰━━━━━━━━━━━━━━━━━━╯'
-  );
+  const mentions = activeSessions
+    .map(entry => entry.jid || entry.user?.id || entry.socket?.user?.id)
+    .filter(Boolean)
+    .map(jid => String(jid).split(':')[0].split('@')[0] + '@s.whatsapp.net');
+
+  const uniqueMentions = [...new Set(mentions)];
+
+  const message =
+    `*_❮❏↵╭━━〔 ˼‏❄️˹ 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━╮\n` +
+    `˼‏🤖˹ إحــصــائــيــات الــبــوتــات الــفــرعــيــة\n\n` +
+    `˼‏🟢˹ عــدد الــبــوتــات الــمــتــصــلــة: ${count}\n\n` +
+    `˼‏👥˹ قــائــمــة الــبــوتــات:\n` +
+    `${uniqueMentions.map((jid, i) => `˼‏${i + 1}˹ @${jid.split('@')[0]}`).join('\n') || 'لا توجد بوتات متصلة'}\n` +
+    `╰━━━━━━━━━━━━━━━━━━╯┇ ❯_*\n\n` +
+    `> ╎ *_❍𝓜𝓪𝓭𝓮 𝐛𝐲 𝑯𝑰𝑵𝑨𝑻𝑨_*`;
+
+  await ctx.sock.sendMessage(ctx.jid, {
+    text: message,
+    mentions: uniqueMentions
+  });
 }, '🤖');
 
 
