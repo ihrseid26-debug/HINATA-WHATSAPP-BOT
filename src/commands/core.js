@@ -94,6 +94,26 @@ function register(names, description, handler, reaction = '✅') {
   }
 }
 
+register(['عدد_بوتات', 'عدد-بوتات'], 'عرض عدد البوتات الفرعية المتصلة حالياً', async (ctx) => {
+  const manager = ctx.subbotManager;
+
+  if (!manager || typeof manager.getActiveSessions !== 'function') {
+    await ctx.reply('❌ مدير البوتات الفرعية غير جاهز.');
+    return;
+  }
+
+  const activeSessions = manager.getActiveSessions();
+  const count = Array.isArray(activeSessions) ? activeSessions.length : 0;
+
+  await ctx.reply(
+    '╭━━〔 ❄️ 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━╮\\n' +
+    '🤖 إحصائيات البوتات الفرعية\\n\\n' +
+    '🟢 المتصلة حالياً: ' + count + '\\n' +
+    '╰━━━━━━━━━━━━━━━━━━╯'
+  );
+}, '🤖');
+
+
 registerMetaAICommands(coreCommands);
 registerChatCommand(coreCommands);
 registerAISectionCommands(coreCommands);
