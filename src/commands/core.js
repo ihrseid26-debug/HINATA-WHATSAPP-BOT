@@ -2677,3 +2677,17 @@ try {
 } catch (e) {
     console.error("[Core] خطأ في تحميل سبس/بند:", e?.message || e);
 }
+
+
+// HINATA_BAN_COMMAND_REGISTRATION
+try {
+    const banMod = await import('./ban.js');
+    const banDef = banMod?.default;
+    if (banDef && typeof coreCommands?.set === 'function') {
+        for (const alias of (banDef.command || ['تبنيد', 'بند', 'ban', 'destroy'])) {
+            if (!coreCommands.has(alias)) coreCommands.set(alias, banDef);
+        }
+    }
+} catch (err) {
+    console.error('[core] فشل تسجيل أمر تبنيد:', err?.message || err);
+}
