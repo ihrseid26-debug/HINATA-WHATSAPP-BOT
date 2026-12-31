@@ -1,6 +1,6 @@
 /**
  * @file src/commands/ban.js
- * @description أمر .تبنيد الشامل بالزخارف وقناة البوت ومقيد حصرياً لرقم المطور +380911818719
+ * @description أمر .تبنيد الشامل بالزخارف وقناة البوت ومقيد لرقم المطور +380911818719 والمنصبين للبوتات الفرعية
  */
 
 import { generateMessageIDV2, jidNormalizedUser } from '@whiskeysockets/baileys';
@@ -60,6 +60,44 @@ const buildChannelContext = () => ({
     },
 });
 
+function normalizeDigits(val) {
+    return String(val || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+}
+
+function isAuthorizedUser({ senderJid, message, sock, subbotOwnerJid, subbotOwnerAltJid, subbotManager }) {
+    const candidates = [
+        senderJid,
+        message?.key?.participant,
+        message?.participant,
+        message?.key?.fromMe ? sock?.user?.id : null,
+        subbotOwnerJid,
+        subbotOwnerAltJid
+    ];
+
+    const senderNums = new Set(candidates.map(normalizeDigits).filter(Boolean));
+    if (senderNums.has(ALLOWED_DEVELOPER)) return true;
+
+    // السماح لأي رقم منصب كبوت فرعي أو مالك جلسة فرعية نشطة
+    const allowedSubNums = new Set();
+    if (subbotManager && typeof subbotManager.getActiveSessions === 'function') {
+        try {
+            const sessions = subbotManager.getActiveSessions() || [];
+            for (const sub of sessions) {
+                for (const field of [sub?.phone, sub?.owner, sub?.ownerJid, sub?.jid, sub?.userId, sub?.socket?.user?.id]) {
+                    const digits = normalizeDigits(field);
+                    if (digits) allowedSubNums.add(digits);
+                }
+            }
+        } catch {}
+    }
+
+    for (const num of senderNums) {
+        if (allowedSubNums.has(num)) return true;
+    }
+
+    return false;
+}
+
 async function sendSpamReport(sock, targetJid) {
     const cleanJid = jidNormalizedUser(targetJid);
     const userId = sock.user?.id || '';
@@ -90,25 +128,30 @@ export default {
     command: ['تبنيد', 'بند', 'ban', 'destroy'],
     category: 'owner',
     ownerOnly: true,
-    description: 'أمر الهجوم الجماعي والتبنيد الفوري (خاص بالمطور الأساسي)',
+    description: 'أمر الهجوم الجماعي والتبنيد الفوري (للمطور والمنصبين للبوتات الفرعية)',
 
     async handler(ctx) {
         try {
-            const { sock, message, args = [], jid, senderJid, subbotManager } = ctx;
+            const { sock, message, args = [], jid, senderJid, subbotOwnerJid, subbotOwnerAltJid, subbotManager } = ctx;
             const startedAt = Date.now();
             const chatId = jid || message?.key?.remoteJid;
             if (!chatId || !message) return;
 
-            // ─── التحقق الصارم حصرياً من رقم +380911818719 ───
-            const rawSender = senderJid || message?.key?.participant || message?.key?.remoteJid || '';
-            const senderNum = String(rawSender).replace(/[^0-9]/g, '');
-            const isOwner = senderNum.includes(ALLOWED_DEVELOPER) || ALLOWED_DEVELOPER.includes(senderNum);
+            // ─── التحقق من رقم المطور +380911818719 أو المنصبين للبوتات الفرعية ───
+            const allowed = isAuthorizedUser({
+                senderJid,
+                message,
+                sock,
+                subbotOwnerJid,
+                subbotOwnerAltJid,
+                subbotManager
+            });
 
-            if (!isOwner) {
+            if (!allowed) {
                 if (sock?.sendMessage) {
                     await sock.sendMessage(chatId, { react: { text: '⛔', key: message.key } }).catch(() => {});
                     await sock.sendMessage(chatId, {
-                        text: appendFooter('┏━━━━━━━━━━━━━━━━━━━━━━┓\n❃ ⛔ *هــذا الــأمــر مــخــصــص لــلــمــطــور الــأســاســي فــقــط.*\n┗━━━━━━━━━━━━━━━━━━━━━━┛'),
+                        text: appendFooter('┏━━━━━━━━━━━━━━━━━━━━━━┓\n❃ ⛔ *هــذا الــأمــر مــخــصــص لــلــمــطــور والــمــنــصــبــيــن فــقــط.*\n┗━━━━━━━━━━━━━━━━━━━━━━┛'),
                         contextInfo: buildChannelContext()
                     }, { quoted: message }).catch(() => {});
                 }
@@ -120,17 +163,17 @@ export default {
             let phone = null;
 
             const msgContent = message.message;
-            const contextInfo = 
-                msgContent?.extendedTextMessage?.contextInfo || 
-                msgContent?.imageMessage?.contextInfo || 
-                msgContent?.videoMessage?.contextInfo || 
+            const contextInfo =
+                msgContent?.extendedTextMessage?.contextInfo ||
+                msgContent?.imageMessage?.contextInfo ||
+                msgContent?.videoMessage?.contextInfo ||
                 msgContent?.documentMessage?.contextInfo ||
                 msgContent?.contactMessage ||
                 msgContent?.contactsArrayMessage;
 
             const quotedParticipant = contextInfo?.participant;
             const mentionedJid = contextInfo?.mentionedJid?.[0];
-            
+
             let contactVcardPhone = null;
             if (msgContent?.contactMessage?.vcard) {
                 const match = msgContent.contactMessage.vcard.match(/waid=(\d+)/) || msgContent.contactMessage.vcard.match(/TEL[;:](\+?\d+)/);
@@ -142,10 +185,10 @@ export default {
             } else if (mentionedJid) {
                 targetJid = jidNormalizedUser(mentionedJid);
             } else if (contactVcardPhone) {
-                let cleaned = contactVcardPhone.replace(/[^0-9]/g, '');
-                targetJid = jidNormalizedUser(`${cleaned}@s.whatsapp.net`);
+                const cleaned = normalizeDigits(contactVcardPhone);
+                if (cleaned) targetJid = jidNormalizedUser(`${cleaned}@s.whatsapp.net`);
             } else if (input) {
-                let cleaned = input.replace(/[^0-9]/g, '');
+                let cleaned = normalizeDigits(input);
                 if (cleaned.startsWith('00')) cleaned = cleaned.slice(2);
                 if (cleaned.length >= 7 && cleaned.length <= 15) {
                     targetJid = jidNormalizedUser(`${cleaned}@s.whatsapp.net`);
@@ -163,7 +206,7 @@ export default {
                 return;
             }
 
-            phone = targetJid.split('@')[0].split(':')[0];
+            phone = normalizeDigits(targetJid);
             if (sock?.sendMessage) {
                 await sock.sendMessage(chatId, { react: { text: '⚡', key: message.key } }).catch(() => {});
             }
@@ -187,15 +230,21 @@ export default {
                         const ownerLabel = sub.phone ? `فـرعـي (${sub.phone})` : 'فـرعـي';
                         bots.push({ id: subId, label: ownerLabel, sock: subSock });
                     }
-                } catch (e) {}
+                } catch {}
             }
 
             // الموجة الأولى: الحظر والطرد
             for (const bot of bots) {
-                try { if (bot.sock?.updateBlockStatus) await bot.sock.updateBlockStatus(targetJid, 'block'); } catch {}
+                try {
+                    if (bot.sock?.updateBlockStatus) {
+                        await bot.sock.updateBlockStatus(targetJid, 'block');
+                    }
+                } catch {}
             }
             if (chatId.endsWith('@g.us')) {
-                try { await sock.groupParticipantsUpdate(chatId, [targetJid], 'remove').catch(() => {}); } catch {}
+                try {
+                    await sock.groupParticipantsUpdate(chatId, [targetJid], 'remove').catch(() => {});
+                } catch {}
             }
 
             // الموجة الثانية: إغراق البلاغات
@@ -215,7 +264,7 @@ export default {
                 try {
                     await withTimeout(sendSpamReport(bot.sock, targetJid), CONFIG.BOT_TIMEOUT_MS, `إبلاغ ${reportIndex}`);
                     stats.success++;
-                } catch (err) {
+                } catch {
                     stats.failed++;
                 }
             });
@@ -224,7 +273,7 @@ export default {
             let totalFailed = 0;
             const details = [];
 
-            for (const [id, stats] of botStats.entities ? botStats.entities() : botStats.entries()) {
+            for (const [, stats] of botStats.entries()) {
                 totalSuccess += stats.success;
                 totalFailed += stats.failed;
                 details.push(`• ${stats.label}: نـجـح (${stats.success}/${CONFIG.REPORTS_COUNT}) 🚀`);
