@@ -12,6 +12,7 @@ import { handleIncomingMessage } from '../command-router.js';
 import { createGroupSettingsStore } from './group-settings.js';
 import { installChannelAttribution } from './channel-attribution.js';
 import { subbotMediaCache } from './subbot-media-cache.js';
+import { installOutgoingDotStripper } from './text.js';
 
 function waitForPairingSignal(sock, timeoutMs = 25000) {
   return new Promise((resolve, reject) => {
@@ -448,6 +449,7 @@ async function applyGlobalBlocksToEntry(entry) {
     });
 
     entry.socket = sock;
+    installOutgoingDotStripper(sock);
     installChannelAttribution(sock, logger);
 
     sock.ev.on('creds.update', saveCreds);

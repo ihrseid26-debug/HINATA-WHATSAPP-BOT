@@ -472,3 +472,44 @@ export function formatHinataReply(value, options = {}) {
 }
 
 // ═══════════════ ❅ END HINATA STYLE ═══════════════
+
+// HINATA_OUTGOING_LEADING_DOT_STRIPPER
+const outgoingDotStripperInstalled = new WeakSet();
+
+export function installOutgoingDotStripper(sock) {
+  if (
+    !sock ||
+    typeof sock.sendMessage !== 'function' ||
+    outgoingDotStripperInstalled.has(sock)
+  ) {
+    return sock;
+  }
+
+  const originalSendMessage = sock.sendMessage.bind(sock);
+
+  sock.sendMessage = (jid, content, options) => {
+    let nextContent = content;
+
+    if (content && typeof content === 'object') {
+      let changed = false;
+      const updated = { ...content };
+
+      for (const field of ['text', 'caption']) {
+        if (
+          typeof updated[field] === 'string' &&
+          updated[field].startsWith('.')
+        ) {
+          updated[field] = updated[field].slice(1);
+          changed = true;
+        }
+      }
+
+      if (changed) nextContent = updated;
+    }
+
+    return originalSendMessage(jid, nextContent, options);
+  };
+
+  outgoingDotStripperInstalled.add(sock);
+  return sock;
+}

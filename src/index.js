@@ -13,6 +13,7 @@ import { createMemberManager } from './lib/member-management.js';
 import { createMemberExtras } from './lib/member-extras.js';
 import { handleIncomingMessage } from './command-router.js';
 import { installChannelAttribution } from './lib/channel-attribution.js';
+import { installOutgoingDotStripper } from './lib/text.js';
 import { handleMarasemParticipantUpdate } from './lib/marasem.js';
 import { handleHinataWelcome } from './lib/welcome-listener.js';
 import { handleDeviceJoinAudit } from './lib/group-device-audit.js';
@@ -61,6 +62,7 @@ async function startBot() {
     logger: pino({ level: 'silent' })
   });
 
+  installOutgoingDotStripper(sock);
   installChannelAttribution(sock, logger);
 
   sock.ev.on('creds.update', saveCreds);
