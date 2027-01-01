@@ -553,7 +553,6 @@ async function handleEditSearch(ctx) {
   let query = String(ctx.text || '').trim();
 
   query = query
-    .replace(/funk\s*edit/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -582,13 +581,7 @@ async function handleEditSearch(ctx) {
   const downloaded = [];
 
   try {
-    const searchTerms = [
-      query,
-      `${query} edit`,
-      `${query} shorts`,
-      `${query} amv`,
-      `${query} edit shorts`
-    ];
+    const searchTerms = [query];
 
     const uniqueTerms = [...new Set(
       searchTerms
