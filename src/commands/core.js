@@ -16,10 +16,12 @@ import { decorateText, formatHinataReply, getMessageContextInfo } from '../lib/t
 import { registerCustomCodeCommands } from '../lib/custom-code-commands.js';
 import { registerMemberCommands } from '../lib/member-management.js';
 import { registerMemberExtrasCommands } from '../lib/member-extras.js';
+import { registerGroupAnalyticsCommands } from '../lib/group-analytics.js';
 import { registerGroupManagementCommands } from '../lib/group-management.js';
 import { registerStickerCommands } from '../lib/stickers.js';
 import { registerYoutubeEditCommands } from '../lib/youtube-edits.js';
 import { registerPinterestImageCommands } from '../lib/pinterest-images.js';
+import { registerWebSearchCommands } from '../lib/web-search.js';
 import { registerCoupleIconCommands } from '../lib/couple-icons.js';
 import { registerStickerPackCommands } from '../lib/sticker-packs.js';
 import { registerAnimatedStickerPackCommands } from '../lib/animated-sticker-packs.js';
@@ -69,12 +71,14 @@ registerMediaDownloadCommands(coreCommands);
 
 registerMemberCommands(coreCommands);
 registerMemberExtrasCommands(coreCommands);
+registerGroupAnalyticsCommands(coreCommands);
 registerGroupManagementCommands(coreCommands);
 registerMarasemCommands(coreCommands);
 registerEventsCommands(coreCommands);
 registerStickerCommands(coreCommands);
 registerYoutubeEditCommands(coreCommands);
 registerPinterestImageCommands(coreCommands);
+registerWebSearchCommands(coreCommands);
 registerCoupleIconCommands(coreCommands);
 registerStickerPackCommands(coreCommands);
 registerAnimatedStickerPackCommands(coreCommands);
@@ -93,6 +97,40 @@ function register(names, description, handler, reaction = '✅') {
     coreCommands.set(name, { description, handler, reaction });
   }
 }
+
+// HINATA_NATIVE_CHANNEL_LINK_PREVIEW_V1
+const HINATA_PREVIEW_CHANNEL_ID = '120363429055128940@newsletter';
+
+register(
+  ['فحص'],
+  'إرسال معاينة قناة هيناتا الأصلية',
+  async ctx => {
+    if (typeof ctx.sock.newsletterMetadata !== 'function') {
+      await ctx.reply('تعذر جلب بيانات القناة من اتصال واتساب.');
+      return;
+    }
+
+    const metadata = await ctx.sock.newsletterMetadata(
+      'jid',
+      HINATA_PREVIEW_CHANNEL_ID
+    );
+
+    const invite = String(metadata?.invite || '').trim();
+
+    if (!invite) {
+      await ctx.reply('لم أتمكن من استخراج رابط دعوة القناة.');
+      return;
+    }
+
+    const url = /^https?:\/\//i.test(invite)
+      ? invite
+      : `https://whatsapp.com/channel/${invite.replace(/^\/+/, '')}`;
+
+    await ctx.sock.sendMessage(ctx.jid, { text: url });
+  },
+  '🔎'
+);
+
 
 register(['سرعة', 'بنج', 'ping'], 'قياس زمن معالجة البوت محليًا', async (ctx) => {
   const startedAt = Number(ctx.startedAt);
@@ -1308,20 +1346,20 @@ async function showMainSectionsMenu(ctx) {
   }
 
   const rows = [
-    { title: '❄️ الحماية والأمان', id: '.قسم_مضاد_الحماية', description: 'حماية المجموعة والتحكم في أنظمة الأمان' },
-    { title: '🍹 المراسم والترحيب', id: '.مراسم', description: 'إعدادات الترحيب والمراسم' },
-    { title: '⚙️ الإدارة والتحكم', id: '.خيارات_الإدارة', description: 'أدوات الإدارة والتحكم' },
-    { title: '👥 إدارة المجموعة', id: '.قسم_إدارة_المجموعة', description: 'إعدادات المجموعة وأدواتها' },
-    { title: '🛡️ إدارة الأعضاء', id: '.قائمة_أوامر_الأعضاء', description: 'إدارة الأعضاء والإنذارات والكتم' },
-    { title: '🎉 الفعاليات', id: '.قسم_الفعاليات', description: 'أدوات الفعاليات والأنشطة' },
-    { title: '🎲 العشوائيات', id: '.قسم_العشوائيات', description: 'أوامر التسلية والعشوائيات' },
-    { title: '🎮 الألعاب', id: '.قسم_الألعاب', description: 'مجموعة ألعاب البوت' },
-    { title: '🤖 البوتات الفرعية', id: '.قسم_تحكم_البوت_الفرعي', description: 'إدارة البوتات الفرعية' },
-    { title: '🎵 الميديا', id: '.قسم_الميديا', description: 'الموسيقى والصور والفيديوهات' },
-    { title: '🤖 الذكاء الاصطناعي', id: '.قسم_الذكاء', description: 'أوامر ومساعدات الذكاء الاصطناعي' },
-    { title: '🎨 الملصقات', id: '.قسم_الملصقات', description: 'أدوات الملصقات' },
-    { title: '❄️ عالم ALVARIA', id: '.قسم_النخبة', description: 'عالم ALVARIA والأقسام الخاصة' },
-    { title: 'ℹ️ معلومات البوت', id: '.معلومات_البوت', description: 'معلومات حول البوت' }
+    { title: '『❄️ 𝑺𝑬𝑪𝑼𝑹𝑰𝑻𝒀』', id: '.قسم_مضاد_الحماية', description: 'حماية المجموعة والتحكم في أنظمة الأمان' },
+    { title: '『🌸 𝑾𝑬𝑳𝑪𝑶𝑴𝑬』', id: '.مراسم', description: 'إعدادات الترحيب والمراسم' },
+    { title: '『⚙️ 𝑨𝑫𝑴𝑰𝑵』', id: '.خيارات_الإدارة', description: 'أدوات الإدارة والتحكم' },
+    { title: '『♛ 𝑮𝑹𝑶𝑼𝑷』', id: '.قسم_إدارة_المجموعة', description: 'إعدادات المجموعة وأدواتها' },
+    { title: '『🛡️ 𝑴𝑬𝑴𝑩𝑬𝑹𝑺』', id: '.قائمة_أوامر_الأعضاء', description: 'إدارة الأعضاء والإنذارات والكتم' },
+    { title: '『✦ 𝑬𝑽𝑬𝑵𝑻𝑺』', id: '.قسم_الفعاليات', description: 'أدوات الفعاليات والأنشطة' },
+    { title: '『🎲 𝑹𝑨𝑵𝑫𝑶𝑴』', id: '.قسم_العشوائيات', description: 'أوامر التسلية والعشوائيات' },
+    { title: '『⚔️ 𝑮𝑨𝑴𝑬𝑺』', id: '.قسم_الألعاب', description: 'مجموعة ألعاب البوت' },
+    { title: '『🤖 𝑺𝑼𝑩𝑩𝑶𝑻𝑺』', id: '.قسم_تحكم_البوت_الفرعي', description: 'إدارة البوتات الفرعية' },
+    { title: '『♫ 𝑴𝑬𝑫𝑰𝑨』', id: '.قسم_الميديا', description: 'الموسيقى والصور والفيديوهات' },
+    { title: '『✧ 𝑨𝑰 𝑳𝑨𝑩』', id: '.قسم_الذكاء', description: 'أوامر ومساعدات الذكاء الاصطناعي' },
+    { title: '『🎨 𝑺𝑻𝑰𝑪𝑲𝑬𝑹𝑺』', id: '.قسم_الملصقات', description: 'أدوات الملصقات' },
+    { title: '『❅ 𝑨𝑳𝑽𝑨𝑹𝑰𝑨』', id: '.قسم_النخبة', description: 'عالم ALVARIA والأقسام الخاصة' },
+    { title: '『♧ 𝑩𝑶𝑻 𝑰𝑵𝑭𝑶』', id: '.معلومات_البوت', description: 'معلومات حول البوت' }
   ];
 
   const menuText = [

@@ -13,6 +13,7 @@ import { createGroupSettingsStore } from './group-settings.js';
 import { installChannelAttribution } from './channel-attribution.js';
 import { subbotMediaCache } from './subbot-media-cache.js';
 import { installOutgoingDotStripper } from './text.js';
+import { installGroupAnalyticsSocket, recordIncomingGroupMessage } from './group-analytics.js';
 
 function waitForPairingSignal(sock, timeoutMs = 25000) {
   return new Promise((resolve, reject) => {
@@ -439,6 +440,7 @@ async function applyGlobalBlocksToEntry(entry) {
     );
 
     const sock = makeWASocket({
+    generateHighQualityLinkPreview: true,
       auth: state,
       browser: Browsers.macOS('Chrome'),
       printQRInTerminal: false,
@@ -451,6 +453,7 @@ async function applyGlobalBlocksToEntry(entry) {
     entry.socket = sock;
     installOutgoingDotStripper(sock);
     installChannelAttribution(sock, logger);
+    installGroupAnalyticsSocket(sock, { databaseDir: config.databaseDir, sessionId, logger });
 
     sock.ev.on('creds.update', saveCreds);
 
@@ -519,6 +522,7 @@ sock.ev.on('messages.upsert', ({ messages, type }) => {
 
       for (const message of messages) {
         void (async () => {
+          await recordIncomingGroupMessage({ databaseDir: config.databaseDir, sessionId, message });
           await handleIncomingMessage({
             sock,
             message,

@@ -569,34 +569,38 @@ function distance(a, b) {
 export function suggestClosestCommand(input, commands) {
   const target = clean(input);
 
-  if (!target || target.length < 2 || !commands?.size) return null;
+  if (!target || target.length < 2 || !commands?.size) return [];
 
-  let best = null;
-  let bestScore = 99;
-  let tied = false;
+  const maxDistance = target.length <= 4 ? 1 : 2;
+  const candidates = [];
+  const seen = new Set();
 
   for (const name of commands.keys()) {
     const candidate = clean(name);
 
-    if (!candidate || candidate === target) continue;
+    if (!candidate || candidate === target || seen.has(candidate)) continue;
+    seen.add(candidate);
 
-    // لا نقارن أسماء طويلة أو مختلفة جدًا.
     if (Math.abs(candidate.length - target.length) > 2) continue;
 
     const score = distance(target, candidate);
+    if (score > maxDistance) continue;
 
-    if (score < bestScore) {
-      best = name;
-      bestScore = score;
-      tied = false;
-    } else if (score === bestScore) {
-      tied = true;
-    }
+    const similarity = Math.round(
+      (1 - score / Math.max(target.length, candidate.length)) * 100
+    );
+
+    if (similarity < 50) continue;
+
+    candidates.push({ name, similarity, score });
   }
 
-  const limit = target.length <= 4 ? 1 : 2;
+  candidates.sort((a, b) =>
+    a.score - b.score || b.similarity - a.similarity
+  );
 
-  if (!best || bestScore > limit || tied) return null;
-
-  return best;
+  return candidates.slice(0, 3).map(({ name, similarity }) => ({
+    name,
+    similarity
+  }));
 }

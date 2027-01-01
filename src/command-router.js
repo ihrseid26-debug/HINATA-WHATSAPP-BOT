@@ -591,19 +591,29 @@ export async function handleIncomingMessage({
 
 const command = coreCommands.get(parsed.name);
   if (!command) {
-    const suggestion = suggestClosestCommand(parsed.name, coreCommands);
+    const suggestions = suggestClosestCommand(parsed.name, coreCommands);
 
-    if (suggestion) {
+    if (suggestions.length > 0) {
+      const numbers = ['①', '②', '③'];
+
+      const suggestionLines = suggestions.map((item, index) => {
+        const displayName = item.name.replace(
+          /([ء-ي])(?=[ء-ي])/g,
+          '$1ـ'
+        );
+
+        return `*_.❮❏↵${numbers[index]}˹ .${displayName} ┇ ${item.similarity}% ❯_*`;
+      }).join('\\n');
+
+      const suggestionMessage =
+        `*_.❮❏↵ لــم أتــعــرّف عــلــى الأمــر .${parsed.rawName || parsed.name} ┇ ❯_*\\n\\n` +
+        suggestionLines +
+        '\\n\\n' +
+        '*_.❮❏↵💡˹ هــل تــقــصــد أحــد هــذــه الأوامــر؟ ❯_*';
+
       await sock.sendMessage(
         jid,
-        {
-          text: formatHinataReply(
-            `❔ لم أتعرف على الأمر .${parsed.rawName || parsed.name}.\n` +
-            `❄️ هل تقصد .${suggestion} ؟\n` +
-            'لم أنفذ أي أمر؛ أعد إرساله بالاسم الصحيح إذا كنت تقصده.\n' +
-            '🍹 للمساعدة الذكية، اكتب: يا ألفاريا'
-          )
-        },
+        { text: formatHinataReply(suggestionMessage) },
         { quoted: message }
       );
     } else {
@@ -706,6 +716,7 @@ const command = coreCommands.get(parsed.name);
   const contextInfo = getMessageContextInfo(message.message);
 
   const ctx = {
+    config,
     sock,
     message,
     jid,

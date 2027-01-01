@@ -14,6 +14,7 @@ import { createMemberExtras } from './lib/member-extras.js';
 import { handleIncomingMessage } from './command-router.js';
 import { installChannelAttribution } from './lib/channel-attribution.js';
 import { installOutgoingDotStripper } from './lib/text.js';
+import { installGroupAnalyticsSocket, recordIncomingGroupMessage } from './lib/group-analytics.js';
 import { handleMarasemParticipantUpdate } from './lib/marasem.js';
 import { handleHinataWelcome } from './lib/welcome-listener.js';
 import { handleDeviceJoinAudit } from './lib/group-device-audit.js';
@@ -55,6 +56,7 @@ async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState(config.sessionDir);
 
   const sock = makeWASocket({
+    generateHighQualityLinkPreview: true,
     auth: state,
     printQRInTerminal: false,
     markOnlineOnConnect: false,
@@ -64,6 +66,7 @@ async function startBot() {
 
   installOutgoingDotStripper(sock);
   installChannelAttribution(sock, logger);
+  installGroupAnalyticsSocket(sock, { databaseDir: config.databaseDir, sessionId: 'main', logger });
 
   sock.ev.on('creds.update', saveCreds);
 
@@ -221,6 +224,7 @@ sock.ev.on('messages.upsert', async ({ messages, type }) => {
 
     for (const message of messages) {
       try {
+        await recordIncomingGroupMessage({ databaseDir: config.databaseDir, sessionId: 'main', message });
         await handleIncomingMessage({ sock, message, config, settingsStore, subbotManager, memberManager, memberExtras, logger });
       } catch (error) {
         logger.error({ err: error }, 'Unhandled message handler error');
