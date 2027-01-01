@@ -1,5 +1,5 @@
 import { addHinataStickerMetadata } from './sticker-metadata.js';
-import { downloadMediaMessage } from '@whiskeysockets/baileys';
+import { downloadMediaMessage, proto, prepareWAMessageMedia, generateWAMessageFromContent } from '@whiskeysockets/baileys';
 import { createHash } from 'node:crypto';
 import { buildWhatsAppStickerMeta, injectWhatsAppExif } from './sound-sticker/webp.js';
 import { sendSoundSticker } from './sound-sticker/sender.js';
@@ -9,7 +9,86 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+
 const exec = promisify(execFile);
+
+// HINATA_VIP_STICKER_COMMAND_V1
+function enablePremiumStickerField() {
+  const StickerMessage = proto.Message.StickerMessage;
+
+  let supported = false;
+  try {
+    supported = Buffer.from(
+      StickerMessage.encode(
+        StickerMessage.fromObject({ premium: 1 })
+      ).finish()
+    ).toString('hex').includes('c00101');
+  } catch {}
+
+  if (!supported) {
+    const originalEncode = StickerMessage.encode.bind(StickerMessage);
+    const originalFromObject = StickerMessage.fromObject.bind(StickerMessage);
+
+    StickerMessage.encode = (message, writer) => {
+      writer = originalEncode(message, writer);
+      if (message?.premium) writer.uint32(192).int32(message.premium);
+      return writer;
+    };
+
+    StickerMessage.fromObject = object => {
+      const result = originalFromObject(object);
+      if (object?.premium) result.premium = object.premium;
+      return result;
+    };
+  }
+}
+
+async function sendVipSticker(ctx) {
+  const input = await stickerInput(ctx);
+  if (!input) return;
+
+  if (
+    typeof ctx.sock.waUploadToServer !== 'function' ||
+    typeof ctx.sock.relayMessage !== 'function'
+  ) {
+    throw new Error('VIP_STICKER_SOCKET_METHODS_UNAVAILABLE');
+  }
+
+  enablePremiumStickerField();
+
+  const original = quotedInfo(ctx)?.message?.stickerMessage || {};
+
+  const media = await prepareWAMessageMedia(
+    {
+      sticker: input,
+      isAnimated: Boolean(original.isAnimated)
+    },
+    {
+      upload: ctx.sock.waUploadToServer.bind(ctx.sock)
+    }
+  );
+
+  const stickerMessage = {
+    ...media.stickerMessage,
+    isAnimated: Boolean(original.isAnimated),
+    premium: 1
+  };
+
+  const generated = generateWAMessageFromContent(
+    ctx.jid,
+    { stickerMessage },
+    { userJid: ctx.sock.user?.id }
+  );
+
+  await ctx.sock.relayMessage(
+    ctx.jid,
+    generated.message,
+    { messageId: generated.key.id }
+  );
+
+  await ctx.reply('💎 تمت إعادة إرسال الملصق ببيانات Premium التجريبية.');
+}
+
 const MAX_SIZE = 15 * 1024 * 1024;
 const SAVE_DIR = path.resolve('data/stickers');
 
@@ -988,6 +1067,7 @@ export function registerStickerCommands(commands) {
       await sendImage(ctx, png, '❄️ ALVARIA Sticker Studio');
     }, '🔄'],
     ['حقوق', 'تحديث حقوق الملصق وإضافة إيموجياته', rights, '©️'],
+    ['vip', 'إعادة إرسال الملصق ببيانات Premium تجريبية', sendVipSticker, '💎'],
     ['مساعدة_الملصقات', 'مساعدة قسم الملصقات', async ctx => {
       const groups = [
         {
@@ -1032,6 +1112,7 @@ export function registerStickerCommands(commands) {
           title: '©️ الحقوق وبيانات الملصقات',
           commands: [
             'حقوق',
+            'vip',
             'حقوقي',
             'إعادة_الحقوق',
             'حذف_حقوق',
