@@ -1,3 +1,4 @@
+import { runWithSenderContext } from './lib/channel-attribution.js';
 import { fakeNumberCommand } from './commands/fake_number.js';
 import { coreCommands } from './commands/core.js';
 import { handleSharedLanguageMessage } from './lib/hinata-shared-language.js';
@@ -120,7 +121,7 @@ async function reactToMessage(sock, jid, message, emoji) {
   }
 }
 
-export async function handleIncomingMessage({
+async function handleIncomingMessageInternal({
   sock,
   message,
   config,
@@ -603,12 +604,12 @@ const command = coreCommands.get(parsed.name);
         );
 
         return `*_.❮❏↵${numbers[index]}˹ .${displayName} ┇ ${item.similarity}% ❯_*`;
-      }).join('\\n');
+      }).join('\n');
 
       const suggestionMessage =
-        `*_.❮❏↵ لــم أتــعــرّف عــلــى الأمــر .${parsed.rawName || parsed.name} ┇ ❯_*\\n\\n` +
+        `*_.❮❏↵ لــم أتــعــرّف عــلــى الأمــر .${parsed.rawName || parsed.name} ┇ ❯_*\n\n` +
         suggestionLines +
-        '\\n\\n' +
+        '\n\n' +
         '*_.❮❏↵💡˹ هــل تــقــصــد أحــد هــذــه الأوامــر؟ ❯_*';
 
       await sock.sendMessage(
@@ -751,7 +752,7 @@ const command = coreCommands.get(parsed.name);
   try {
     // HINATA: التفاعل فور بدء تنفيذ الأمر.
     await reactToMessage(sock, jid, message, command.reaction);
-    await command.handler(ctx);
+    await runWithSenderContext({ senderJid, senderAltJid }, () => command.handler(ctx));
   } catch (error) {
     console.error(
       '\n[ALVARIA COMMAND ERROR]',
@@ -786,4 +787,25 @@ const command = coreCommands.get(parsed.name);
 try {
 } catch (e) {
     console.error('[ALVARIA] Failed to load report command:', e.message);
+}
+
+// HINATA_ALL_INCOMING_CONTEXT_V1
+export function handleIncomingMessage(args) {
+  const message = args?.message;
+  const key = message?.key || {};
+  const isGroup = typeof key.remoteJid === 'string' &&
+    key.remoteJid.endsWith('@g.us');
+
+  const senderJid = isGroup
+    ? (key.participant || message?.participant || key.participantAlt || null)
+    : (key.remoteJid || null);
+
+  const senderAltJid = isGroup
+    ? (key.participantAlt || message?.participantAlt || null)
+    : (key.remoteJidAlt || null);
+
+  return runWithSenderContext(
+    { senderJid, senderAltJid },
+    () => handleIncomingMessageInternal(args)
+  );
 }

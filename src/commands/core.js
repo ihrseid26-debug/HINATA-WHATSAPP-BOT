@@ -98,39 +98,66 @@ function register(names, description, handler, reaction = '✅') {
   }
 }
 
-// HINATA_NATIVE_CHANNEL_LINK_PREVIEW_V1
-const HINATA_PREVIEW_CHANNEL_ID = '120363429055128940@newsletter';
+// HINATA_QUOTED_CHANNEL_PREVIEW_TEST_V1
+const HINATA_PREVIEW_URL =
+  'https://whatsapp.com/channel/0029VbE4YgU8PgsK59l5hI2N';
 
 register(
   ['فحص'],
-  'إرسال معاينة قناة هيناتا الأصلية',
+  'اختبار معاينة قناة هيناتا داخل اقتباس',
   async ctx => {
-    if (typeof ctx.sock.newsletterMetadata !== 'function') {
-      await ctx.reply('تعذر جلب بيانات القناة من اتصال واتساب.');
-      return;
+    const preview = {
+      'matched-text': HINATA_PREVIEW_URL,
+      title: '*_.❮❏↵˼‏♛˹ 𝑯𝑰𝑵𝑨𝑻𝑨 𝑾𝑰𝑻𝑯 𝒀𝑶𝑼 ˼♛┇ ❯_*',
+      description: 'commandos suggestion'
+    };
+
+    // استخدام صورة صاحب الأمر كصورة مصغرة للمعاينة.
+    try {
+      const profileUrl = await resolveProfilePictureUrl(
+        ctx.sock,
+        ctx.senderJid || ''
+      );
+
+      if (profileUrl) {
+        const response = await fetch(profileUrl, {
+          signal: AbortSignal.timeout(8000)
+        });
+
+        if (
+          response.ok &&
+          response.headers.get('content-type')?.startsWith('image/')
+        ) {
+          const image = Buffer.from(await response.arrayBuffer());
+
+          if (image.length > 0 && image.length <= 512 * 1024) {
+            preview.jpegThumbnail = image;
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('[HINATA QUOTED PREVIEW] Profile image unavailable:', error?.message);
     }
 
-    const metadata = await ctx.sock.newsletterMetadata(
-      'jid',
-      HINATA_PREVIEW_CHANNEL_ID
+    // الرسالة الأولى: الرابط ومعاينته.
+    const originalMessage = await ctx.sock.sendMessage(ctx.jid, {
+      text: HINATA_PREVIEW_URL,
+      linkPreview: preview
+    });
+
+    // الرسالة الثانية: رد مقتبس على الرسالة الأولى.
+    await ctx.sock.sendMessage(
+      ctx.jid,
+      {
+        text: '╭━━〔 𝑯𝑰𝑵𝑨𝑻𝑨 〕━━╮\n'
+          + '🌸 𝑯𝑰𝑵𝑨𝑻𝑨 𝑾𝑰𝑻𝑯 𝒀𝑶𝑼\n'
+          + '╰━━〔 قناة هيناتا الرسمية 〕━━╯'
+      },
+      { quoted: originalMessage }
     );
-
-    const invite = String(metadata?.invite || '').trim();
-
-    if (!invite) {
-      await ctx.reply('لم أتمكن من استخراج رابط دعوة القناة.');
-      return;
-    }
-
-    const url = /^https?:\/\//i.test(invite)
-      ? invite
-      : `https://whatsapp.com/channel/${invite.replace(/^\/+/, '')}`;
-
-    await ctx.sock.sendMessage(ctx.jid, { text: url });
   },
   '🔎'
 );
-
 
 register(['سرعة', 'بنج', 'ping'], 'قياس زمن معالجة البوت محليًا', async (ctx) => {
   const startedAt = Number(ctx.startedAt);
