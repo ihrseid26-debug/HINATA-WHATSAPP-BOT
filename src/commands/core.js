@@ -94,6 +94,22 @@ function register(names, description, handler, reaction = '✅') {
   }
 }
 
+register(['سرعة', 'بنج', 'ping'], 'قياس زمن معالجة البوت محليًا', async (ctx) => {
+  const startedAt = Number(ctx.startedAt);
+  const elapsed = Number.isFinite(startedAt)
+    ? Math.max(0, Date.now() - startedAt)
+    : null;
+
+  const uptimeMinutes = Math.floor(process.uptime() / 60);
+
+  await ctx.reply(
+    '🌸 HINATA SPEED\\n'
+    + '⚡ زمن المعالجة المحلية: ' + (elapsed === null ? 'غير متاح' : elapsed + ' ms') + '\\n'
+    + '⏱️ مدة تشغيل البوت: ' + uptimeMinutes + ' دقيقة\\n'
+    + 'ملاحظة: هذا ليس قياسًا لزمن الشبكة أو وصول واتساب.'
+  );
+}, '🏓');
+
 register(['عدد_بوتات', 'عدد-بوتات'], 'عرض عدد البوتات الفرعية المتصلة مع منشن', async (ctx) => {
   const manager = ctx.subbotManager;
 
