@@ -615,7 +615,7 @@ export function registerMemberExtrasCommands(coreCommands) {
     ['ملاحظة', 'إضافة ملاحظة لنفسك أو لعضو محدد', 'addNote'],
     ['ملاحظات', 'عرض الملاحظات', 'showNotes'],
     ['بطاقة', 'عرض بطاقة العضو', 'memberCard'],
-    ['بحث', 'البحث عن عضو', 'searchMember'],
+
     ['نشاط', 'عرض نشاط العضو', 'memberActivity'],
   ];
 
